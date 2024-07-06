@@ -20,7 +20,7 @@ class FoodItem(models.Model):
     inventory = models.IntegerField(default=0)
     name = models.CharField(max_length=100)
     description = models.TextField()
-    price = models.IntegerField()
+    price = models.DecimalField(max_digits=6, decimal_places=2)
     image = models.ImageField(upload_to='food_items/', blank=True, null=True)  # Optional, based on your requirements
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -31,7 +31,7 @@ class FoodItem(models.Model):
 class Addon(models.Model):
     food_item = models.ForeignKey(FoodItem, on_delete=models.CASCADE, related_name='addons')
     name = models.CharField(max_length=100)
-    price = models.IntegerField()
+    price = models.DecimalField(max_digits=6, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

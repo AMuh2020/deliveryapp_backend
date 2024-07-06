@@ -1,6 +1,7 @@
 from django.db import models
 from restaurants.models import Restaurant, FoodItem, Addon
 # from deliveryapp.system.models import User
+from decimal import Decimal
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -28,6 +29,9 @@ class Order(models.Model):
 
     # driver = models.ForeignKey(User, on_delete=models.CASCADE, related_name='deliveries', null=True, blank=True)
     deliery_address = models.CharField(max_length=1000)
+    service_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     paid = models.BooleanField(default=False)
     status = models.CharField(max_length=255, default='pending', choices=status_choices)
@@ -35,10 +39,14 @@ class Order(models.Model):
     delivered_at = models.DateTimeField(null=True, blank=True)
 
     # Calculate the total for the order
-    def calculate_total(self):
+    def calculate_subtotal(self):
         total = 0
         for order_item in self.order_items.all():
             total += order_item.order_item_total
+        return total
+    
+    def calculate_total(self):
+        total = self.subtotal + Decimal(self.service_fee) + Decimal(self.delivery_fee)
         return total
 
     def __str__(self):

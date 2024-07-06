@@ -50,13 +50,29 @@ class SaveOrderView(APIView):
             order_item_obj.order_item_total = order_item_obj.calculate_order_item_total()
             order_item_obj.save()
             print(order_item_obj.order_item_total)
-        
+
+        # service fee
+        # order_obj.service_fee = order_obj.calculate_service_fee() create a function at some point
+        order_obj.service_fee = 300.0
+
+        # delivery fee
+        # order_obj.delivery_fee = order_obj.calculate_delivery_fee() create a function at some point
+        order_obj.delivery_fee = 500.0
+
+        # calculate the subtotal for the order
+        order_obj.subtotal = order_obj.calculate_subtotal()
         # calculate the total for the order
         order_obj.total = order_obj.calculate_total()
         order_obj.save()
         print(f"Total {order_obj.total}")
-        # rest api response, return the order id
-        return Response({'order_id': order_obj.id}, status=status.HTTP_201_CREATED)
+        # rest api response, return the order id, service_fee, delivery_fee, subtotal, total
+        return Response({
+            'order_id': order_obj.id,
+            'service_fee': order_obj.service_fee,
+            'delivery_fee': order_obj.delivery_fee,
+            'subtotal': order_obj.subtotal,
+            'total': order_obj.total,
+        }, status=status.HTTP_201_CREATED)
 
 class OrdersViewSet(viewsets.ModelViewSet):
     serializer_class = OrderSerializer

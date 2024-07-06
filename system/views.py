@@ -38,7 +38,7 @@ class SignInView(APIView):
                 }
             })
         else:
-            return Response({'error': 'Invalid Credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response({'message': 'Your username or password is incorrect'}, status=status.HTTP_401_UNAUTHORIZED)
 
 # token authentication for login persistence
 class AuthTokenView(APIView):

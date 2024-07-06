@@ -37,8 +37,8 @@ class InitTransactionView(APIView):
             response = requests.post(
                 url='https://api.paystack.co/transaction/initialize',
                 headers={
+                    'Authorization': f'Bearer sk_test_f2a6edada2374d0fb843aefb1d3fffe371744ce7',
                     # 'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
-                    'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
                     'Content-Type': 'application/json'
                 },
                 json={
@@ -91,7 +91,7 @@ class VerifyTransactionView(APIView):
                 url=f'https://api.paystack.co/transaction/verify/{reference}',
                 headers={
                     # 'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
-                    'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
+                    'Authorization': f'Bearer sk_test_f2a6edada2374d0fb843aefb1d3fffe371744ce7',
                     'Content-Type': 'application/json'
                 }
             )
