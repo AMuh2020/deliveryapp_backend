@@ -92,6 +92,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'deliveryapp.wsgi.application'
 
+from .firebase_setup import *
 
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases

@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
+from .messages import send_push_message
 
 class SaveOrderView(APIView):
     permission_classes = [IsAuthenticated]
@@ -30,7 +31,7 @@ class SaveOrderView(APIView):
             user=user_obj,
             restaurant=restaurant_obj,
             restaurant_name=restaurant_obj.name,
-            deliery_address=data['delivery_address'],
+            delivery_address=data['delivery_address'],
         )
         order_obj.save()
         # create the order items

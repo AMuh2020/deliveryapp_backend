@@ -15,6 +15,7 @@ class User(AbstractUser):
     type = models.CharField(max_length=100, default='customer', choices=user_types)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    fcm_token = models.CharField(max_length=255, null=True, blank=True)
 
     def __str__(self):
         return self.username

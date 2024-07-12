@@ -24,7 +24,7 @@ class InitTransactionView(APIView):
         # reference = f'{order_obj.id}-{user.id}'
         reference = timezone.now().strftime('%Y%m%d%H%M%S')
 
-        print(f'http://{request.get_host()}/api/transaction/success/{reference}')
+        # print(f'http://{request.get_host()}/api/transaction/success/{reference}')
         # initially create a transaction
         transaction = Transaction.objects.create(
             user=user,

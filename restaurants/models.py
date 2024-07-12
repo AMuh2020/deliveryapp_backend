@@ -9,6 +9,7 @@ class Restaurant(models.Model):
     description = models.TextField()
     logo = models.ImageField(upload_to='logos/', blank=True, null=True)
     image = models.ImageField(upload_to='restaurant/', blank=True, null=True)
+    # restaurant_handle_delivery = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
