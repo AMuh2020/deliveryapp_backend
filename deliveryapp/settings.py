@@ -28,7 +28,7 @@ PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['127.0.0.1','10.0.2.2','192.168.100.69','192.168.0.100'] # 10.0.2.2 is for android emulator
+ALLOWED_HOSTS = ['127.0.0.1','10.0.2.2','192.168.100.69','192.168.0.100','192.168.0.159','192.168.169.133'] # 10.0.2.2 is for android emulator
 
 MEDIA_URL = '/media/'
 

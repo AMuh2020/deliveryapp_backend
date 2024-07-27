@@ -65,3 +65,6 @@ class Rating(models.Model):
     def __str__(self):
         return f'{self.restaurant.name} - {self.rating}'
     
+# create model for addon category
+#  will have type of addon like 'size', 'topping', 'sauce', 'spice', 'drink', 'side'
+# add either 'single' or 'multiple' selection
