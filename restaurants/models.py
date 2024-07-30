@@ -28,7 +28,7 @@ class Category(models.Model):
 
 class FoodItem(models.Model):
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='food_items')
-    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='food_items')
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='food_items', blank=True, null=True)
     amount_in_stock = models.IntegerField(default=0)
     name = models.CharField(max_length=100)
     description = models.TextField()
