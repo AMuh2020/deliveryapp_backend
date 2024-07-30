@@ -42,7 +42,7 @@ class FoodItem(models.Model):
         return self.name
     
     def save(self, *args, **kwargs):
-        if self.category.restaurant != self.restaurant:
+        if self.category and self.category.restaurant != self.restaurant:
             raise ValidationError("Category does not belong to the same restaurant as the food item.")
         super().save(*args, **kwargs)
 
