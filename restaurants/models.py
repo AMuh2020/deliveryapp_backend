@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 
 # Create your models here.
 class Restaurant(models.Model):
@@ -39,6 +40,11 @@ class FoodItem(models.Model):
 
     def __str__(self):
         return self.name
+    
+    def save(self, *args, **kwargs):
+        if self.category.restaurant != self.restaurant:
+            raise ValidationError("Category does not belong to the same restaurant as the food item.")
+        super().save(*args, **kwargs)
 
 class Addon(models.Model):
     food_item = models.ForeignKey(FoodItem, on_delete=models.CASCADE, related_name='addons')
