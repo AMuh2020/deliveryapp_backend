@@ -1,5 +1,5 @@
 *.pyc
-media/*
+# media/*
 keys/
 .venv
 helper.txt
