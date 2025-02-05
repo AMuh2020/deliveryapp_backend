@@ -46,15 +46,17 @@ class SignInView(APIView):
 
 # token authentication for login persistence
 class AuthTokenView(APIView):
+    # only allows users who have logged in before
     permission_classes = [IsAuthenticated]
     def post(self, request):
-        # Assuming you want to refresh the token
+        
         print(request.user)
         fcm_token = request.data.get('fcm_token')
         print(fcm_token)
         user = User.objects.get(id=request.user.id)
         user.fcm_token = fcm_token
         user.save()
+        # Assuming you want to refresh the token
         try:
             token = Token.objects.get(key=request.headers['Authorization'].split(' ')[1])
             return Response({
@@ -102,7 +104,8 @@ class SignUpView(APIView):
             password=data['password'],
             first_name=data['first_name'],
             last_name=data['last_name'],
-            phone=data['phone_number']
+            phone=data['phone_number'],
+            fcm_token=data['fcm_token']
         )
         return Response({'message': 'User created'}, status=status.HTTP_201_CREATED)
 

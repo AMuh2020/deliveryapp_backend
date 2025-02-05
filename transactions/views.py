@@ -15,9 +15,10 @@ class InitTransactionView(APIView):
     def post(self, request):
         order_obj = Order.objects.get(id=request.data['order_id'])
         user = request.user
+        print(user.email)
         amount = order_obj.total
         # print(f'TOTAL COST: {amount}')
-        converted_amount = amount * 100
+        converted_amount = amount * 100 #paystack api requires niara in kobo
         # print(f'CONVERTED AMOUNT: {converted_amount}')
 
         # transaction reference - order_id-user_id maybe datetime as well
@@ -60,6 +61,7 @@ class InitTransactionView(APIView):
             auth_url = response_data['data']['authorization_url']
             access_code = response_data['data']['access_code']
             # reference_from_paystack = response_data['data']['reference']
+            # sends auth_url and reference back to the user
             return Response({'auth_url':auth_url,'reference':reference}, status=status.HTTP_201_CREATED)
         except Exception as e:
             print(e)
@@ -130,3 +132,6 @@ class PaymentProcessorWebhook(APIView):
     def get(self, request):
         print(request.data)
         return Response({'message':'Webhook received'}, status=status.HTTP_200_OK)
+
+def payment_success(request, reference):
+    return render(request, 'transactions/success.html', {'reference':reference})
