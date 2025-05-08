@@ -13,7 +13,7 @@ class SignInView(APIView):
     def post(self, request):
         username = request.data.get('username')
         password = request.data.get('password')
-        fcm_token = request.data.get('fcm_token')
+        fcm_token = request.data.get('fcmtoken')
         print(username, password)
         # possibly have to set up a custom user backend
         user = authenticate(username=username, password=password)
