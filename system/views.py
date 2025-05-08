@@ -19,9 +19,9 @@ class SignInView(APIView):
         user = authenticate(username=username, password=password)
         
         if user is not None:
-            if request.data.get('has_token') == 'true':
+            try:
                 token = Token.objects.get(user=user)
-            else:
+            except Token.DoesNotExist:
                 token = Token.objects.create(user=user)
             print(token.key)
             user = User.objects.get(id=user.id)
