@@ -1,0 +1,117 @@
+from django.db import models
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from restaurants.models import Restaurant
+
+class CustomUserManager(BaseUserManager):
+    def _create_user(self, identifier, password, user_type, **extra_fields):
+        """
+        Creates and saves a User with the given identifier (phone_number or email)
+        and password, and user_type.
+        """
+        if not user_type:
+            raise ValueError('The user_type must be set')
+
+        # Determine if identifier is phone_number or email based on user_type
+        if user_type in ['customer', 'driver']:
+            if not identifier:
+                raise ValueError('Users of type customer or driver must have a phone_number')
+            # Normalize the phone number if needed (e.g., remove spaces, add country code prefix)
+            user = self.model(phone_number=identifier, user_type=user_type, **extra_fields)
+        elif user_type == 'restaurant_staff':
+            if not identifier:
+                raise ValueError('Users of type restaurant_staff must have an email')
+            identifier = self.normalize_email(identifier) # Normalize email for consistency
+            user = self.model(email=identifier, user_type=user_type, **extra_fields)
+        else: # For admin, we'll use username as normal
+            if not identifier:
+                raise ValueError('Admin users must have an email')
+            user = self.model(username=identifier, user_type=user_type, **extra_fields)
+        
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+    
+    def create_user(self, identifier, password=None, user_type='customer', **extra_fields):
+        """
+        Creates and saves a regular User with the given identifier (phone_number or email)
+        and password.
+        """
+        if not user_type:
+            raise ValueError('User type must be provided (customer, driver, or restaurant_staff).')
+        if user_type == 'admin':
+            raise ValueError('Use create_superuser method for admin users.')
+
+        extra_fields.setdefault('is_staff', False)
+        extra_fields.setdefault('is_superuser', False)
+
+        return self._create_user(identifier, password, user_type, **extra_fields)
+    
+    # default create_superuser method from BaseUserManager
+    def create_superuser(self, username, password=None, user_type='admin', **extra_fields):
+        """
+        Creates and saves a superuser with the given username, password, and user_type.
+        """
+        if not user_type:
+            raise ValueError('Superuser must have a user_type.')
+        
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+
+        if extra_fields.get('is_staff') is not True:
+            raise ValueError('Superuser must have is_staff=True.')
+        if extra_fields.get('is_superuser') is not True:
+            raise ValueError('Superuser must have is_superuser=True.')
+
+        return self._create_user(username, password, user_type, **extra_fields)
+
+class CustomUser(AbstractUser):
+    USER_TYPE_CHOICES = (
+        ('customer', 'Customer'),
+        ('driver', 'Driver'),
+        ('restaurant_staff', 'Restaurant Staff'),
+        ('admin', 'Admin'),
+    )
+    user_type = models.CharField(max_length=20, choices=USER_TYPE_CHOICES, default='customer')
+    phone_number = models.CharField(max_length=15, unique=True, null=True, blank=True)
+    # profile_picture = models.ImageField(upload_to='profile_pics/', null=True, blank=True)
+    fcm_token = models.CharField(max_length=255, null=True, blank=True)  # For push notifications
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+    objects = CustomUserManager()
+    def __str__(self):
+        if self.user_type == 'restaurant_staff' and self.email:
+            return f"{self.email} ({self.user_type})"
+        elif self.phone_number:
+            return f"{self.phone_number} ({self.user_type})"
+        return f"{self.username} ({self.user_type})" if self.username else f"User {self.id} ({self.user_type})"
+
+
+class CustomerProfile(models.Model):
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    # Loyalty points, etc.
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+class DriverProfile(models.Model):
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    profile_picture = models.ImageField(upload_to='driver_pics/', null=True, blank=True)  # Driver's profile picture
+    license_number = models.CharField(max_length=50, unique=True)
+    vehicle_type = models.CharField(max_length=50)
+    vehicle_make_model = models.CharField(max_length=100)
+    vehicle_plate_number = models.CharField(max_length=20)
+    is_available = models.BooleanField(default=True)
+    current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    current_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    # Add fields for ID verification, bank details for payouts
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+class RestaurantStaffProfile(models.Model):
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    restaurant = models.OneToOneField(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
+    # TODO: add roles like manager and staff
+    def __str__(self):
+        return f"Profile of {self.user.username}, for restaurant {self.restaurant.restaurant_name}"
