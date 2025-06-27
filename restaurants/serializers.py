@@ -17,15 +17,15 @@ class MenuItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = MenuItem
         fields = '__all__'  # Or list specific fields you want to include
-class OptionChoiceSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = OptionChoice
-        fields = '__all__'  # Or list specific fields you want to include
 
 class MenuItemOptionSerializer(serializers.ModelSerializer):
-    choices = OptionChoiceSerializer(many=True, read_only=True)
+    choices = serializers.PrimaryKeyRelatedField(many=True, queryset=OptionChoice.objects.all())
 
     class Meta:
         model = MenuItemOption
         fields = '__all__'  # Or list specific fields you want to include
 
+class OptionChoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OptionChoice
+        fields = '__all__'  # Or list specific fields you want to include

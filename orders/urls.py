@@ -1,11 +1,10 @@
 # from django.urls import path, include
 
-from .views import OrderViewSet
-from rest_framework.routers import DefaultRouter
+# from .views import SaveOrderView, OrdersViewSet
+# from rest_framework.routers import DefaultRouter
 
-router = DefaultRouter()
-router.register(r'orders', OrderViewSet, basename='orders')
-urlpatterns = router.urls
+# router = DefaultRouter()
+# router.register(r'orders', OrdersViewSet, basename='orders')
 
 # urlpatterns = [
 #     path('api/', include(router.urls)),

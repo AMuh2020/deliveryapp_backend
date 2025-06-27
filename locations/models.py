@@ -2,11 +2,10 @@ from django.db import models
 from django.contrib.auth import get_user_model
 
 
-# User = get_user_model()
-
 # Create your models here.
 class Address(models.Model):
-    # user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='addresses')
+    User = get_user_model()
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='addresses')
     street = models.CharField(max_length=255)
     # only allow Ilorin in registration logic
     city = models.CharField(max_length=100)

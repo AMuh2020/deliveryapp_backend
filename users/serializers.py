@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import CustomerProfile
+
 
 class SignInSerializer(serializers.Serializer):
     identifier = serializers.CharField(required=True, allow_blank=True)
@@ -21,26 +21,14 @@ class SignInWithTokenSerializer(serializers.Serializer):
             raise serializers.ValidationError("Token must be provided.")
         return data
 
-class CustomerSignUpSerializer(serializers.ModelSerializer):
-    
-    class Meta:
-        model = get_user_model()
-        fields = ['phone_number', 'password', 'user_type', 'first_name', 'last_name', 'fcm_token']
-        extra_kwargs = {
-            'password': {'write_only': True},
-            'user_type': {'default': 'customer'}
-        }
-    
-    def create(self, validated_data):
-        User = get_user_model()
-        user = User.objects.create_user(
-            identifier=validated_data['phone_number'],
-            password=validated_data['password'],
-            user_type=validated_data.get('user_type', 'customer'),
-            first_name=validated_data.get('first_name', ''),
-            last_name=validated_data.get('last_name', ''),
-            fcm_token=validated_data.get('fcm_token', '')
-        )
-        # # Create a customer profile if needed
-        # CustomerProfile.objects.create(user=user)
-        return user
+class CustomerSignUpSerializer(serializers.Serializer):
+    phone_number = serializers.CharField(max_length=15, required=True)
+    password = serializers.CharField(write_only=True, required=True)
+    user_type = serializers.ChoiceField(choices=['customer',], required=True)
+    first_name = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=30, required=False, allow_blank=True)
+
+    def validate(self, data):
+        if not data.get('phone_number') or not data.get('password') or data.get('user_type') != 'customer':
+            raise serializers.ValidationError("phone number, password, and user type must be provided.")
+        return data
