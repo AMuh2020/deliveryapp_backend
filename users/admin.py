@@ -9,6 +9,7 @@ class CustomUserAdmin(UserAdmin):
     
     # These define which fields appear in the list view of users in the admin
     list_display = (
+        'id',          # Unique ID for the user
         'email',
         'phone_number', # Your custom field
         'user_type',    # Your custom field

@@ -12,8 +12,7 @@ class Restaurant(models.Model):
     phone_number = models.CharField(max_length=15)
     email = models.EmailField()
     logo = models.ImageField(upload_to='restaurant_logos/', null=True, blank=True) # Logo image
-    # banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
-    # banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
+    banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     min_order_value = models.DecimalField(max_digits=6, decimal_places=2, default=0.00, blank=True, null=True) # Optional minimum for order
     average_delivery_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # E.g., 30-45 minutes
