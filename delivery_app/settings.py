@@ -25,9 +25,11 @@ SECRET_KEY = 'django-insecure-z%z1shi_sug37rj8t10ytoh_o4d2gwv8wywx#6)e5l()8%h6v1
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2']
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2','0.0.0.0','192.168.169.110']
 
-
+# Firebase setup
+from .firebase_setup import *
+  
 # Application definition
 
 INSTALLED_APPS = [
@@ -142,3 +144,14 @@ AUTH_USER_MODEL = 'users.CustomUser'  # Custom user model
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'  # Directory to store uploaded media files
+
+# Rest Framework settings
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+}
