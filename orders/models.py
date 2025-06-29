@@ -41,10 +41,10 @@ class Order(models.Model):
     driver = models.ForeignKey(DriverProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='driver_deliveries')
     delivery_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True)
     order_date = models.DateTimeField(default=timezone.now)
-    # subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
-    # service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)  # Optional service fee
+    service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)

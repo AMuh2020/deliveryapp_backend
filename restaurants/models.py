@@ -5,7 +5,7 @@ from django.utils import timezone
 
 
 class Restaurant(models.Model):
-    restaurant_name = models.CharField(max_length=255) # Specific name
+    name = models.CharField(max_length=255) # Specific name
     address = models.CharField(max_length=255)
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
@@ -26,7 +26,7 @@ class Restaurant(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return self.restaurant_name
+        return self.name
 
     # Helper method to check if restaurant is currently open (backend logic)
     def is_currently_open(self):
@@ -71,7 +71,7 @@ class MenuItem(models.Model): # Renamed from Product
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.restaurant.restaurant_name} - {self.name}"
+        return f"{self.restaurant.name} - {self.name}"
 
 class MenuItemOption(models.Model): # e.g., size, spice level, add-ons
     menu_item = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name='options')

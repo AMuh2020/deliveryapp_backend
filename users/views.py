@@ -10,15 +10,16 @@ class SignInView(generics.GenericAPIView):
     serializer_class = SignInSerializer
 
     def post(self, request, *args, **kwargs):
+        # print(f"Request data for sign in: {request.data}")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        
+        # print(f"Validated data: {serializer.validated_data}")
         identifier = serializer.validated_data.get('identifier')
         password = serializer.validated_data.get('password')
         user_type = serializer.validated_data.get('user_type')
-        fcmtoken = serializer.validated_data.get('fcmtoken')
-        print(f"fcmtoken: {fcmtoken}")
-        print(f"Identifier: {identifier}, Password: {password}, User Type: {user_type}, FCM Token: {fcmtoken}")
+        fcm_token = serializer.validated_data.get('fcm_token')
+        print(f"SIgn IN fcm_token: {fcm_token}")
+        # print(f"Identifier: {identifier}, Password: {password}, User Type: {user_type}, FCM Token: {fcmtoken}")
 
         user = authenticate(request, identifier=identifier, password=password, user_type=user_type)
 
@@ -36,8 +37,8 @@ class SignInView(generics.GenericAPIView):
                 return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
 
         # Update FCM token if provided
-        if fcmtoken:
-            user.fcmtoken = fcmtoken
+        if fcm_token:
+            user.fcm_token = fcm_token
             user.save()
 
         # Get or create auth token
@@ -47,7 +48,6 @@ class SignInView(generics.GenericAPIView):
             'message': 'Sign in successful',
             'auth_token': token.key,
             'user_id': user.id,
-            'customer_id': customer_profile.id if user.user_type == 'customer' else None,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
@@ -65,6 +65,8 @@ class SignInWithTokenView(generics.GenericAPIView):
     def post(self, request, *args, **kwargs):
         # get the token from the header or request data
         token = request.headers.get('Authorization')
+        fcm_token = request.data.get('fcm_token')
+        print(f"Sign in with token fcm_token: {fcm_token}")
         if token and token.startswith('Token '):
             token = token.split(' ')[1]
         elif 'token' in request.data:
@@ -77,15 +79,24 @@ class SignInWithTokenView(generics.GenericAPIView):
         print(f"Token: {token}")
         try:
             user = Token.objects.get(key=token).user
+            print(f"User found: {user}")
         except Token.DoesNotExist:
             return Response({'detail': 'Invalid token'}, status=status.HTTP_401_UNAUTHORIZED)
 
         # Log the user in
         login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
 
+        print(f"user fcmtoken: {user.fcm_token}")
+        # Update FCM token if provided
+        if fcm_token:
+            user.fcm_token = fcm_token
+            user.save()
+
         return Response({
             'message': 'Sign in successful',
+            'auth_token': token,
             'user_id': user.id,
+            # 'customer_id': customer_profile,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,

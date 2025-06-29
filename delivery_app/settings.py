@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+import json
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,6 +22,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-z%z1shi_sug37rj8t10ytoh_o4d2gwv8wywx#6)e5l()8%h6v1'
+
+PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
+PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
+
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -45,6 +50,7 @@ INSTALLED_APPS = [
     'orders',  # Orders app
     'restaurants',  # Restaurants app
     'locations',  # Locations app
+    'transactions',  # Transactions app
     # 'notifications',  # Notifications app
     # 'reviews',  # Reviews app
 ]
@@ -151,7 +157,7 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
-    ],
+    # 'DEFAULT_PERMISSION_CLASSES': [
+    #     'rest_framework.permissions.IsAuthenticated',
+    # ],
 }

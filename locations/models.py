@@ -2,11 +2,13 @@ from django.db import models
 from django.contrib.auth import get_user_model
 
 
-# User = get_user_model()
 
-# Create your models here.
+
+
+# This file defines the Address model for storing user addresses.
 class Address(models.Model):
-    # user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='addresses')
+    User = get_user_model()
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='addresses',blank=True, null=True)
     street = models.CharField(max_length=255)
     # only allow Ilorin in registration logic
     city = models.CharField(max_length=100)
@@ -17,3 +19,5 @@ class Address(models.Model):
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     address_name = models.CharField(max_length=100, blank=True, null=True) # e.g., "Home", "Work"
     is_default = models.BooleanField(default=False)
+
+    # TODO: Implement PostGIS GIS for better location handling

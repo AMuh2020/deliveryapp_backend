@@ -1,7 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from restaurants.models import Restaurant
-from locations.models import Address
 
 class CustomUserManager(BaseUserManager):
     def _create_user(self, identifier, password, user_type, **extra_fields):
@@ -97,7 +96,7 @@ class CustomUser(AbstractUser):
 
 class CustomerProfile(models.Model):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
-    address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_profile')
+    # address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_profile')
     # Loyalty points, etc.
 
     created_at = models.DateTimeField(auto_now_add=True)

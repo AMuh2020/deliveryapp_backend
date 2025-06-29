@@ -8,10 +8,24 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields = '__all__'
 
-class OrderItemSerializer(serializers.ModelSerializer):
+class OrderItemSendSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
         fields = '__all__'
+    
+    # add menu item details to the order item
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        menu_item = instance.menu_item
+        if menu_item:
+            representation['menu_item'] = {
+                'id': menu_item.id,
+                'name': menu_item.name,
+                'description': menu_item.description,
+                'image': menu_item.image.url if menu_item.image else None,
+                'price': str(menu_item.price)  # Convert Decimal to string for JSON serialization
+            }
+        return representation
 
 class OrderItemChoicesSerializer(serializers.ModelSerializer):
     class Meta:
@@ -118,7 +132,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            'customer', 'restaurant', 'delivery_address', 
+            'restaurant', 'delivery_address', 
             'special_instructions', 
             'proof_of_delivery_image', 'items'
         ]
@@ -128,11 +142,14 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         items_data = validated_data.pop('items')
         
         user = validated_data.pop('user')  # Assuming customer is a ForeignKey to User or CustomerProfile
-        # customer = CustomerProfile.objects.get(user=user)
-        # validated_data['customer'] = customer
+        customer = CustomerProfile.objects.get(user=user)
+        validated_data['customer'] = customer
         # validated_data['customer'] = user  # Set the customer field to the user
         # calcuulate total amount without delivery fee
+        # set address
+        # validated_data['delivery_address'] = customer.address
         validated_data['total_amount'] = 0.00
+        validated_data['subtotal_amount'] = 0.00  # Initialize subtotal amount
         order = Order.objects.create(**validated_data)
         for item_data in items_data:
             print(f"Going into {item_data}")
@@ -142,19 +159,22 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         
         subtotal_amount = sum(float(item['unit_price']) * int(item['quantity']) for item in items_data)
         print(f"Subtotal amount calculated: {subtotal_amount}")
+        order.subtotal_amount = subtotal_amount
 
         # TODO: Handle delivery fee, probably after setup of PostGIS, to do dynamic distance calculations
         delivery_fee = 0  # Placeholder for delivery fee calculation
         order.delivery_fee = delivery_fee
 
         # TODO: Handle service fee after payment gateway setup
-        # service_fee = 0.00  # Placeholder for service fee calculation
-        # order.service_fee = service_fee
+        service_fee = 10.00  # Placeholder for service fee calculation
+        order.service_fee = service_fee
 
         # Calculate total amount
-        order.total_amount = subtotal_amount + delivery_fee
+        order.total_amount = subtotal_amount + delivery_fee + service_fee
+
+        # Save the order instance to the database
+        order.save()
         
-        
-        print(f"Order created: {order}")
+        print(f"Order created: {order.id}, Total Amount: {order.total_amount}")
         return order
     
