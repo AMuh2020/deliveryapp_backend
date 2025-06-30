@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model, authenticate, login
 from rest_framework.authtoken.models import Token
 from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer
 from .models import CustomerProfile
+from locations.models import Address
+from locations.serializers import AddressSerializer
 
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
@@ -29,13 +31,15 @@ class SignInView(generics.GenericAPIView):
         # Log the user in
         login(request, user)
 
-        # Get CustomerProfile if user is a customer
         if user.user_type == 'customer':
-            try:
-                customer_profile = CustomerProfile.objects.get(user=user)
-            except CustomerProfile.DoesNotExist:
-                return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
-
+            # try:
+            #     customer_profile = CustomerProfile.objects.get(user=user)
+            # except CustomerProfile.DoesNotExist:
+            #     return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
+            # Add addresses
+            addresses = Address.objects.filter(user=user)
+            # Serialize the addresses
+            address_serializer = AddressSerializer(addresses, many=True)
         # Update FCM token if provided
         if fcm_token:
             user.fcm_token = fcm_token
@@ -53,7 +57,8 @@ class SignInView(generics.GenericAPIView):
             'first_name': user.first_name,
             'last_name': user.last_name,
             'phone_number': user.phone_number,
-            'user_type': user.user_type
+            'user_type': user.user_type,
+            'addresses': address_serializer.data if user.user_type == 'customer' else [],
         }, status=status.HTTP_200_OK)
 
 
@@ -74,7 +79,6 @@ class SignInWithTokenView(generics.GenericAPIView):
         
         # If token is not provided in headers or data, return an error
         if not token or token == 'null':
-            # token = request.data.get('token')
             return Response({'detail': 'Token is required'}, status=status.HTTP_400_BAD_REQUEST)
         print(f"Token: {token}")
         try:
@@ -82,6 +86,16 @@ class SignInWithTokenView(generics.GenericAPIView):
             print(f"User found: {user}")
         except Token.DoesNotExist:
             return Response({'detail': 'Invalid token'}, status=status.HTTP_401_UNAUTHORIZED)
+        except Exception as e:
+            print(f"Error retrieving user: {e}")
+            return Response({'detail': 'An error occurred while retrieving the user'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+        # if user is a customer, get address
+        if user.user_type == 'customer':
+            addresses = Address.objects.filter(user=user)
+            # Serialize the addresses
+            address_serializer = AddressSerializer(addresses, many=True)
+            print(f"Addresses found: {address_serializer.data}")
 
         # Log the user in
         login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
@@ -102,7 +116,8 @@ class SignInWithTokenView(generics.GenericAPIView):
             'first_name': user.first_name,
             'last_name': user.last_name,
             'phone_number': user.phone_number,
-            'user_type': user.user_type
+            'user_type': user.user_type,
+            'addresses': address_serializer.data if user.user_type == 'customer' else [],
         }, status=status.HTTP_200_OK)
 
 
@@ -147,6 +162,37 @@ class CustomerSignUpView(generics.GenericAPIView):
             'user_type': user.user_type,
         }, status=status.HTTP_201_CREATED)
 
+class CustomerProfileView(generics.GenericAPIView):
+    User = get_user_model()
+
+    def get(self, request, *args, **kwargs):
+        user = request.user
+        if not user.is_authenticated:
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        # Get the customer profile if user is a customer
+        if user.user_type == 'customer':
+            try:
+                customer_profile = CustomerProfile.objects.get(user=user)
+            except CustomerProfile.DoesNotExist:
+                return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
+            # get addresses of the customer
+            addresses = Address.objects.filter(user=user)
+            # Serialize the addresses
+            address_serializer = AddressSerializer(addresses, many=True)
+            profile_data = {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'phone_number': user.phone_number,
+                'user_type': user.user_type,
+                'addresses': address_serializer.data,
+            }
+            return Response(profile_data, status=status.HTTP_200_OK)
+
+        return Response({'message': 'Profile not found for this user type'}, status=status.HTTP_404_NOT_FOUND)
 
 
 # TODO: Driver sign up view
