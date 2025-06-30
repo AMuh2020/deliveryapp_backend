@@ -200,6 +200,7 @@ class TransactionInitView(generics.GenericAPIView):
                     }
                 )
                 response_data = response.json()
+                print('Response from Paystack:', response_data)
                 if not response_data.get('status'):
                     print('Error initializing transaction:', response_data)
                     return Response({'error': 'An error occurred while initializing the transaction'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
