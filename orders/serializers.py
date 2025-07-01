@@ -2,11 +2,33 @@ from rest_framework import serializers
 from .models import Order, OrderItem, OrderItemChoices
 from restaurants.models import MenuItem, MenuItemOption, OptionChoice
 from users.models import CustomerProfile
+from locations.models import Address
+from locations.serializers import AddressSerializer
+from restaurants.serializers import RestaurantSerializer
 
 class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = '__all__'
+    
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        # Add customer details to the order representation
+        # if instance.customer:
+        #     representation['customer'] = {
+        #         'id': instance.customer.id,
+        #         'name': instance.customer.user.get_full_name(),
+        #         'email': instance.customer.user.email,
+        #         'phone_number': instance.customer.phone_number
+        #     }
+        print(f"Instance customer: {instance.customer}")
+        if instance.restaurant:
+            representation['restaurant'] = RestaurantSerializer(instance.restaurant).data
+        # Add delivery address details to the order representation
+        if instance.delivery_address:
+            representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
+        return representation
+        
 
 class OrderItemSendSerializer(serializers.ModelSerializer):
     class Meta:
@@ -127,6 +149,11 @@ class OrderItemCreateSerializer(serializers.ModelSerializer):
         return order_item
 
 class OrderCreateSerializer(serializers.ModelSerializer):
+    delivery_address = serializers.PrimaryKeyRelatedField(
+        queryset=Address.objects.all(),
+        required=True,
+        help_text="Primary key of the delivery address"
+    )
     items = serializers.ListField()
     # OrderItemCreateSerializer(many=True, write_only=True)
     class Meta:
@@ -147,6 +174,9 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         # validated_data['customer'] = user  # Set the customer field to the user
         # calcuulate total amount without delivery fee
         # set address
+        print(f"Delivery address ID: {validated_data['delivery_address']}")
+        delivery_address = Address.objects.get(id=validated_data['delivery_address'].id)
+        validated_data['delivery_address'] = delivery_address
         # validated_data['delivery_address'] = customer.address
         validated_data['total_amount'] = 0.00
         validated_data['subtotal_amount'] = 0.00  # Initialize subtotal amount

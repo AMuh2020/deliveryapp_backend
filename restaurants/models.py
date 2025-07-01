@@ -6,7 +6,7 @@ from django.utils import timezone
 
 class Restaurant(models.Model):
     name = models.CharField(max_length=255) # Specific name
-    address = models.CharField(max_length=255)
+    restaurant_address = models.ForeignKey('locations.Address', on_delete=models.CASCADE, related_name='restaurants') # ForeignKey to Address model
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     phone_number = models.CharField(max_length=15)

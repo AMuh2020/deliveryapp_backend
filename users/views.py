@@ -30,7 +30,8 @@ class SignInView(generics.GenericAPIView):
 
         # Log the user in
         login(request, user)
-
+        print(f"fcm_token: {fcm_token}")
+        print(f"user fcmtoken: {user.fcm_token}")
         if user.user_type == 'customer':
             # try:
             #     customer_profile = CustomerProfile.objects.get(user=user)
@@ -100,12 +101,13 @@ class SignInWithTokenView(generics.GenericAPIView):
         # Log the user in
         login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
 
+        print(f"fcm_token: {fcm_token}")
         print(f"user fcmtoken: {user.fcm_token}")
         # Update FCM token if provided
         if fcm_token:
             user.fcm_token = fcm_token
             user.save()
-
+        print(f"user fcmtoken: {user.fcm_token}")
         return Response({
             'message': 'Sign in successful',
             'auth_token': token,

@@ -10,15 +10,21 @@ from rest_framework.permissions import IsAuthenticated
 from users.models import CustomerProfile
 from restaurants.models import Restaurant
 from restaurants.serializers import RestaurantSerializer
+from locations.models import Address
 
-# from django.contrib.auth import get_user_model
-
-# User = get_user_model()
 # from .messages import send_push_message
 class OrderViewSet(viewsets.ModelViewSet):
     queryset = Order.objects.all()
     serializer_class = OrderCreateSerializer  # Assuming you have a serializer for creating orders
     permission_classes = [IsAuthenticated]
+
+    # due to serializer being set to OrderCreateSerializer, there are some issues with the retrieve method
+    # so we override the retrieve method to use OrderSerializer
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = OrderSerializer(instance)
+        print(f"Retrieved order: {serializer.data}")
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
     def create(self, request, *args, **kwargs):
         # print(f"Request data: {request.data}")
@@ -53,12 +59,27 @@ class OrderViewSet(viewsets.ModelViewSet):
         queryset = self.get_queryset().filter(customer=customer)
         serializer = OrderSerializer(queryset, many=True)
         # add restaurant name to each order
-        for order in serializer.data:
-            restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
-            restaurant_serializer = RestaurantSerializer(restaurant)
-            order['restaurant'] = restaurant_serializer.data
+        # for order in serializer.data:
+        #     restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
+        #     restaurant_serializer = RestaurantSerializer(restaurant)
+        #     order['restaurant'] = restaurant_serializer.data
+        #     delivery_address = Address.objects.filter(id=order['delivery_address']).first()
+        #     print(f"Delivery address for order {order['id']}: {delivery_address}")
+        #     # TODO: consider using seperate request to get delivery address details
+        #     if delivery_address:
+        #         order['delivery_address'] = {
+        #             'id': delivery_address.id,
+        #             'address_name': delivery_address.address_name,
+        #             'latitude': delivery_address.latitude,
+        #             'longitude': delivery_address.longitude,
+        #             # 'is_default': delivery_address.is_default,
+        #             # 'saved_address': delivery_address.saved_address,
+        #             # 'address_name': delivery_address.address_name,
+        #         }
+        #     else:
+        #         order['delivery_address'] = None
 
-        print(f"Orders for customer {customer.user.id}: {serializer.data}")
+        # print(f"Orders for customer {customer.user.id}: {serializer.data}")
         return Response(serializer.data, status=status.HTTP_200_OK)
     
     @action(detail=True, methods=['get'], url_path='items')
@@ -69,7 +90,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             order_items = OrderItem.objects.filter(order=order)
             # serialize the order items and include the menu item details
             serializer = OrderItemSendSerializer(order_items, many=True)
-            print(f"Order items for order {order.id}: {serializer.data}")
+            # print(f"Order items for order {order.id}: {serializer.data}")
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
