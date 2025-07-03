@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from restaurants.models import Restaurant
+from django.contrib.gis.db import models as gis_models
 
 class CustomUserManager(BaseUserManager):
     def _create_user(self, identifier, password, user_type, **extra_fields):
@@ -113,8 +114,10 @@ class DriverProfile(models.Model):
     vehicle_make_model = models.CharField(max_length=100)
     vehicle_plate_number = models.CharField(max_length=20)
     is_available = models.BooleanField(default=True)
-    current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    current_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    # current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    # # postgres GIS field for storing driver's current location
+    # current_location = gis_models.PointField(srid=4326, null=True, blank=True)  # Using GIS PointField for latitude/longitude
+    # new driver location model
     # Add fields for ID verification, bank details for payouts
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

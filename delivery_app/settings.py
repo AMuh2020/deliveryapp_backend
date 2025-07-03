@@ -21,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-z%z1shi_sug37rj8t10ytoh_o4d2gwv8wywx#6)e5l()8%h6v1'
+SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
 
 PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
 PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     # 'notifications',  # Notifications app
     # 'reviews',  # Reviews app
     'django.contrib.gis',  # For geographic data
+    'channels',  # For WebSocket support
 ]
 # from django.contrib.auth import get_user_model
 # User = get_user_model()
@@ -179,4 +180,16 @@ REST_FRAMEWORK = {
     # 'DEFAULT_PERMISSION_CLASSES': [
     #     'rest_framework.permissions.IsAuthenticated',
     # ],
+}
+
+# Channels settings for WebSocket support
+ASGI_APPLICATION = 'delivery_app.asgi.application'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            "hosts": [('127.0.0.1', 6379)], # Your Redis server
+        },
+    },
 }
