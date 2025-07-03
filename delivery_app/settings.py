@@ -26,6 +26,9 @@ SECRET_KEY = 'django-insecure-z%z1shi_sug37rj8t10ytoh_o4d2gwv8wywx#6)e5l()8%h6v1
 PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
 PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
 
+# Database configuration
+# Load database configuration from a JSON file
+db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -53,6 +56,7 @@ INSTALLED_APPS = [
     'transactions',  # Transactions app
     # 'notifications',  # Notifications app
     # 'reviews',  # Reviews app
+    'django.contrib.gis',  # For geographic data
 ]
 # from django.contrib.auth import get_user_model
 # User = get_user_model()
@@ -92,13 +96,28 @@ WSGI_APPLICATION = 'delivery_app.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
+
+# postgres database configuration
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.contrib.gis.db.backends.postgis',
+        'NAME': db_config['POSTGRES_DB'],
+        'USER': db_config['POSTGRES_USER'],
+        'PASSWORD': db_config['POSTGRES_PASSWORD'],
+        'HOST': db_config['POSTGRES_HOST'],
+        'PORT': db_config['POSTGRES_PORT'],
     }
 }
 
+# POSTGIS CONFIG GDAL - MACOSX
+GDAL_LIBRARY_PATH = '/opt/homebrew/lib/libgdal.dylib'
+GEOS_LIBRARY_PATH = '/opt/homebrew/lib/libgeos_c.dylib'
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators

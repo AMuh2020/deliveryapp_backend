@@ -1,7 +1,10 @@
 from rest_framework import serializers
 from .models import Address
+from django.contrib.gis.geos import Point
 
 class AddressSerializer(serializers.ModelSerializer):
+    longitude = serializers.FloatField(source='location.x', read_only=True)
+    latitude = serializers.FloatField(source='location.y', read_only=True)
     class Meta:
         model = Address
         fields = '__all__'  # Include all fields from the Address model
@@ -13,6 +16,11 @@ class AddressSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
+        p = validated_data.pop('location', None)
+        print(p, p['longitude'], p['latitude'])
+        if p:
+            # If location is provided, create a PointField instance
+            validated_data['location'] = Point(float(p['longitude']), float(p['latitude']), srid=4326)
         # TODO: use PostGIS for geolocking, can only create addresses in Ilorin
         # for now we will set location to Ilorin
         print("Creating address with data:", validated_data)

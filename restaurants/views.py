@@ -10,6 +10,12 @@ class RestaurantViewSet(viewsets.ModelViewSet):
     serializer_class = RestaurantSerializer
     permission_classes = [IsAuthenticated]
 
+    def list(self, request, *args, **kwargs):
+        data = super().list(request, *args, **kwargs)
+        print(f"Request user: {request.user}")
+        print(f"List of restaurants: {data.data}")
+        return data
+
     @action(detail=True, methods=['get'])
     def menu(self, request, pk=None):
         try:
