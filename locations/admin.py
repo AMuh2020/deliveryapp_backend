@@ -2,7 +2,7 @@
 from django.contrib import admin
 # If you want the map widget in addition to lat/long inputs:
 from django.contrib.gis.admin import GISModelAdmin # Or GISModelAdmin if not using OSM
-from .models import Address
+from .models import Address, DriverLocation
 from .forms import AddressAdminForm # Import your custom form
 
 @admin.register(Address)
@@ -43,3 +43,5 @@ class AddressAdmin(GISModelAdmin): # Use admin.ModelAdmin, not OSMGeoAdmin, if y
     #    # OSMGeoAdmin automatically handles 'location' field, so ensure it's in fields or fieldsets.
     #    # It will render a map picker for the 'location' field.
     #    # You'd still want your custom lat/long fields if you want manual entry too.
+
+admin.site.register(DriverLocation, admin.ModelAdmin)  # Register DriverLocation with default ModelAdmin

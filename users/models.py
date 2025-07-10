@@ -107,13 +107,22 @@ class CustomerProfile(models.Model):
         return f"Profile of {self.user.first_name} ({self.user.user_type})"
 
 class DriverProfile(models.Model):
+    DRIVER_STATE = (
+        ('offline', 'Offline'),
+        ('available', 'Online'),
+        ('on_order_assignment', 'On Order Assignment'),
+        ('en_route_pickup', 'En Route to Pickup'),
+        ('en_route_delivery', 'En Route to Delivery'),
+    )
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
     profile_picture = models.ImageField(upload_to='driver_pics/', null=True, blank=True)  # Driver's profile picture
     license_number = models.CharField(max_length=50, unique=True)
     vehicle_type = models.CharField(max_length=50)
     vehicle_make_model = models.CharField(max_length=100)
     vehicle_plate_number = models.CharField(max_length=20)
-    is_available = models.BooleanField(default=True)
+    is_available = models.BooleanField(default=False)
+    last_active = models.DateTimeField(auto_now=True)  # Last time the driver was active
+    driver_state = models.CharField(max_length=20, choices=DRIVER_STATE, default='offline')
     # current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     # # postgres GIS field for storing driver's current location
     # current_location = gis_models.PointField(srid=4326, null=True, blank=True)  # Using GIS PointField for latitude/longitude
@@ -123,8 +132,13 @@ class DriverProfile(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 class RestaurantStaffProfile(models.Model):
+    RESTAURANT_ROLES=(
+        ("staff", "Staff"),
+        ("manager", "Manager")
+    )
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
-    restaurant = models.OneToOneField(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
     # TODO: add roles like manager and staff
+    role = models.CharField(max_length=20, choices=RESTAURANT_ROLES, default='staff' )
     def __str__(self):
-        return f"Profile of {self.user.username}, for restaurant {self.restaurant.restaurant_name}"
+        return f"Profile of {self.user.first_name}, for restaurant {self.restaurant.name}"

@@ -42,3 +42,13 @@ class Address(models.Model):
 
     class Meta:
         verbose_name_plural = "Addresses"
+
+class DriverLocation(models.Model):
+    driver = models.ForeignKey('users.DriverProfile', on_delete=models.CASCADE, related_name='driver_locations')
+    order = models.ForeignKey('orders.Order', on_delete=models.CASCADE, related_name='driver_locations', blank=True, null=True)  # Optional: link to an order if needed
+    # The geospatial field for storing the driver's current location
+    location = gis_models.PointField(srid=4326, blank=True, null=True)  # Store driver's current location
+    timestamp = models.DateTimeField(auto_now=True)  # Automatically set to now when the location is updated
+
+    def __str__(self):
+        return f"{self.driver.user} - {self.location} at {self.timestamp}"

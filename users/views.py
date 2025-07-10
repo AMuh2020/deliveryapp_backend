@@ -2,16 +2,17 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model, authenticate, login
 from rest_framework.authtoken.models import Token
-from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer
-from .models import CustomerProfile
+from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer, RestaurantStaffProfileSerializer
 from locations.models import Address
 from locations.serializers import AddressSerializer
+from .models import RestaurantStaffProfile, CustomerProfile
 
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
     serializer_class = SignInSerializer
 
     def post(self, request, *args, **kwargs):
+        print(f"Request data for sign in: {request.data}")
         # print(f"Request data for sign in: {request.data}")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -32,24 +33,17 @@ class SignInView(generics.GenericAPIView):
         login(request, user)
         print(f"fcm_token: {fcm_token}")
         print(f"user fcmtoken: {user.fcm_token}")
-        if user.user_type == 'customer':
-            # try:
-            #     customer_profile = CustomerProfile.objects.get(user=user)
-            # except CustomerProfile.DoesNotExist:
-            #     return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
-            # Add addresses
-            addresses = Address.objects.filter(user=user)
-            # Serialize the addresses
-            address_serializer = AddressSerializer(addresses, many=True)
+        
         # Update FCM token if provided
         if fcm_token:
+            print("changing fcm token")
             user.fcm_token = fcm_token
             user.save()
 
         # Get or create auth token
         token, created = Token.objects.get_or_create(user=user)
 
-        return Response({
+        data = {
             'message': 'Sign in successful',
             'auth_token': token.key,
             'user_id': user.id,
@@ -59,8 +53,24 @@ class SignInView(generics.GenericAPIView):
             'last_name': user.last_name,
             'phone_number': user.phone_number,
             'user_type': user.user_type,
-            'addresses': address_serializer.data if user.user_type == 'customer' else [],
-        }, status=status.HTTP_200_OK)
+        }
+        if user.user_type == 'customer':
+            # try:
+            #     customer_profile = CustomerProfile.objects.get(user=user)
+            # except CustomerProfile.DoesNotExist:
+            #     return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
+            # Add addresses
+            addresses = Address.objects.filter(user=user)
+            # Serialize the addresses
+            address_serializer = AddressSerializer(addresses, many=True)
+            data['addresses'] = address_serializer.data
+        elif user.user_type == 'restaurant_staff':
+            # get restaurant profile data
+            profile = RestaurantStaffProfile.objects.get(user=user)
+            profile_serializer = RestaurantStaffProfileSerializer(profile)
+            data['staff_details'] = profile_serializer.data
+        print(data)
+        return Response(data, status=status.HTTP_200_OK)
 
 
 # sign in with token
@@ -82,6 +92,7 @@ class SignInWithTokenView(generics.GenericAPIView):
         if not token or token == 'null':
             return Response({'detail': 'Token is required'}, status=status.HTTP_400_BAD_REQUEST)
         print(f"Token: {token}")
+        user = None
         try:
             user = Token.objects.get(key=token).user
             print(f"User found: {user}")
@@ -91,24 +102,12 @@ class SignInWithTokenView(generics.GenericAPIView):
             print(f"Error retrieving user: {e}")
             return Response({'detail': 'An error occurred while retrieving the user'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         
-        # if user is a customer, get address
-        if user.user_type == 'customer':
-            addresses = Address.objects.filter(user=user)
-            # Serialize the addresses
-            address_serializer = AddressSerializer(addresses, many=True)
-            print(f"Addresses found: {address_serializer.data}")
+        
 
         # Log the user in
         login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
 
-        print(f"fcm_token: {fcm_token}")
-        print(f"user fcmtoken: {user.fcm_token}")
-        # Update FCM token if provided
-        if fcm_token:
-            user.fcm_token = fcm_token
-            user.save()
-        print(f"user fcmtoken: {user.fcm_token}")
-        return Response({
+        data = {
             'message': 'Sign in successful',
             'auth_token': token,
             'user_id': user.id,
@@ -119,8 +118,24 @@ class SignInWithTokenView(generics.GenericAPIView):
             'last_name': user.last_name,
             'phone_number': user.phone_number,
             'user_type': user.user_type,
-            'addresses': address_serializer.data if user.user_type == 'customer' else [],
-        }, status=status.HTTP_200_OK)
+        }
+        # if user is a customer, get address
+        if user.user_type == 'customer':
+            addresses = Address.objects.filter(user=user)
+            # Serialize the addresses
+            address_serializer = AddressSerializer(addresses, many=True)
+            print(f"Addresses found: {address_serializer.data}")
+            data['addresses'] = address_serializer.data
+
+        print(f"fcm_token: {fcm_token}")
+        print(f"user fcmtoken: {user.fcm_token}")
+        # Update FCM token if provided
+        if fcm_token:
+            print("changing fcm token")
+            user.fcm_token = fcm_token
+            user.save()
+        print(f"user fcmtoken: {user.fcm_token}")
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class SignOutView(generics.GenericAPIView):
@@ -200,3 +215,13 @@ class CustomerProfileView(generics.GenericAPIView):
 # TODO: Driver sign up view
 
 # TODO: Restaurant sign up view
+# class RestaurantSignUpView(generics.GenericAPIView):
+#     User = get_user_model()
+#     serializer_class = RestaurantSignUpSerializer  # Assuming you have a serializer for restaurant sign up
+
+#     def post(self, request, *args, **kwargs):
+#         serializer = self.get_serializer()
+
+# Restuarant sign in view
+# class RestuarantSignInView(generics.GenericAPIView):
+#     serializer_class = ResstaurantStaffSignInSerializer

@@ -1,0 +1,54 @@
+# name: Django CI/CD
+
+# on:
+#   push:
+#     branches:
+#       - main
+
+# env:
+#   # ... (Docker registry credentials, SSH credentials as secrets)
+#   DOCKER_IMAGE_NAME: your_private_registry/django-backend
+#   PROJECT_PATH: /path/to/your/app # Path on server for docker-compose.yaml
+
+# jobs:
+#   build_and_deploy:
+#     runs-on: ubuntu-latest
+
+#     steps:
+#       - name: Checkout Django code
+#         uses: actions/checkout@v4
+#         with:
+#           repository: your-github-org/django-backend # Ensure it checks out this specific repo
+
+#       - name: Log in to Docker Registry
+#         uses: docker/login-action@v3
+#         with:
+#           registry: your_private_registry_url # e.g., ghcr.io, or leave blank for Docker Hub
+#           username: ${{ env.DOCKER_USERNAME }}
+#           password: ${{ env.DOCKER_PASSWORD }}
+
+#       - name: Build Django image
+#         run: docker build -t ${{ env.DOCKER_IMAGE_NAME }}:latest .
+
+#       - name: Run Django Tests # (Add your test commands here)
+#         run: |
+#           docker run --rm ${{ env.DOCKER_IMAGE_NAME }}:latest python manage.py test
+
+#       - name: Push Django image
+#         run: docker push ${{ env.DOCKER_IMAGE_NAME }}:latest
+
+#       - name: Deploy to Server
+#         uses: appleboy/ssh-action@v1.0.3
+#         with:
+#           host: ${{ env.SSH_HOST }}
+#           username: ${{ env.SSH_USERNAME }}
+#           key: ${{ env.SSH_KEY }}
+#           script: |
+#             cd ${{ env.PROJECT_PATH }}
+#             git pull origin main # Pull latest docker-compose.yaml etc.
+#             docker compose -f docker-compose.yaml -f docker-compose.production.yaml pull
+#             docker compose -f docker-compose.yaml -f docker-compose.production.yaml up -d --build --force-recreate
+#             docker image prune -f
+#             docker container prune -f
+#             docker volume prune -f
+#             echo "Django deployment complete!"

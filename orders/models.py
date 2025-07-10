@@ -9,15 +9,18 @@ from django.conf import settings
 from django.db.models.signals import pre_save
 from django.dispatch import receiver
 from .messages import send_push_message
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
 
 
 class Order(models.Model):
     STATUS_CHOICES = (
         ('pending', 'Pending'),
         ('accepted', 'Accepted'),
+        # ('pending_assignment', 'Pending Assignment'),
+        ('assigned', 'Assigned to Driver'),
         ('preparing', 'Preparing'),
-        ('ready_for_pickup', 'Ready for Pickup'),
-        ('picked_up', 'Picked Up'),
+        ('ready', 'Ready for Pickup'),
         ('on_the_way', 'On the Way'),
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
@@ -53,31 +56,64 @@ class Order(models.Model):
     actual_delivery_time = models.DateTimeField(null=True, blank=True)
     proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
     # Consider adding `scheduled_delivery_time` for future orders
-
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     # when status changes, do something like send notification to customer and driver
-
+    def __str__(self):
+        return f"Order {self.pk} - ({self.status})"
 
 # This signal will be triggered before saving an Order instance
 # It checks if the status has changed and sends a notification if it has
 @receiver(pre_save, sender=Order)
 def status_change_notification(sender, instance, **kwargs):
     if instance.pk:
-        old_instance = Order.objects.get(pk=instance.pk)
-        if old_instance.status != instance.status:
-            # Notify customer and driver about the status change
-            # This is where you would implement your notification logic
-            print(f"Order {instance.pk} status changed from {old_instance.status} to {instance.status}")
-            message = {
-                'title': 'Order Status Update',
-                'type': 'order_status_update',
-                'order_id': f"{instance.pk}",
-                'status': f"{instance.status}",
-            }
-            print(f"instance {instance}, customer {instance.customer}, user {instance.customer.user}, fcm_token {instance.customer.user.fcm_token}")
-            print(f"Sending push message to customer: {instance.customer.user.fcm_token}")
-            send_push_message(message, instance.customer.user.fcm_token) # Notify customer
+        try:
+            old_instance = sender.objects.get(pk=instance.pk)
+        except sender.DoesNotExist:
+            old_instance = None # This is a new instance
 
-            # TODO: Notify driver if assigned
+        # --- Notify Customer via FCM (Your existing logic) ---
+        if old_instance and old_instance.status != instance.status:
+            customer_message = {
+                'title': 'Order Status Update',
+                'type': 'order_status_update', # Customer-facing type
+                'order_id': str(instance.pk),
+                'status': str(instance.status),
+            }
+            if instance.customer and instance.customer.user and instance.customer.user.fcm_token:
+                send_push_message(customer_message, instance.customer.user.fcm_token)
+
+        # --- NEW: WebSocket Notification for Driver Assignment ---
+        # This triggers when assigned_driver is set or changed, AND a driver is actually assigned
+        if (old_instance is None or old_instance.driver != instance.driver) \
+           and instance.driver:
+            print(f"DEBUG: Order {instance.pk} assigned to driver {instance.driver.user}. Triggering WS push.")
+
+            channel_layer = get_channel_layer()
+            driver_user_id = instance.driver.user.id
+            driver_group_name = f'driver_{driver_user_id}'
+
+            order_assignment_message = {
+                'type': 'new_order_assigned', # Matches DriverConsumer method
+                'order_details': {
+                    'order_id': str(instance.pk),
+                    'restaurant_name': instance.restaurant.name if instance.restaurant else 'N/A',
+                    'pickup_address': instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
+                    'dropoff_address': instance.delivery_address.street_address if instance.delivery_address else 'N/A',
+                    'delivery_fee': str(instance.delivery_fee),
+                    'customer_name': instance.customer.user.get_full_name() or instance.customer.user.username,
+                    # Add any other crucial details
+                }
+            }
+            print(f"DEBUG: IN ORDERS/MODELS.PY - Sending WS message to driver {instance.driver.user} for order {instance.pk}. with group {driver_group_name} with message: {order_assignment_message}")
+            try:
+                async_to_sync(channel_layer.group_send)(
+                    driver_group_name,
+                    order_assignment_message
+                )
+                print(f"DEBUG: WS message sent to driver {instance.driver.user} for order {instance.pk}.")
+            except Exception as e:
+                print(f"ERROR: Failed to send WS message to driver {instance.driver.user}: {e}")
         
 
 
@@ -92,10 +128,16 @@ class OrderItem(models.Model):
     special_instructions = models.TextField(blank=True, null=True)
     # Store chosen options and their prices
 
+# 
+class OrderItemOption(models.Model):
+    order_item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name='selected_options')
+    menu_option = models.ForeignKey(MenuItemOption, on_delete=models.SET_NULL, related_name='menu_item_options', null=True)
+    option_name = models.CharField(max_length=255)  # Store the name of the option in case the option is deleted
+    price_impact = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)  # Store the price of the option
+
 # aka OrderItemOptionChoices
 class OrderItemChoices(models.Model):
-    order_item = models.ForeignKey(OrderItem, on_delete=models.CASCADE, related_name='order_items')
-    # this shouldnt be deleted so its fine to use ForeignKey instead of a orderItemOption table
-    option = models.ForeignKey(MenuItemOption, on_delete=models.CASCADE, related_name='item_options')
-    choice = models.ForeignKey(OptionChoice, on_delete=models.CASCADE, related_name='order_item_choices')
+    option = models.ForeignKey(OrderItemOption, on_delete=models.CASCADE, related_name='option_choices')
+    choice = models.ForeignKey(OptionChoice, on_delete=models.SET_NULL, related_name='order_item_choices', null=True)
     choice_name = models.CharField(max_length=255)  # Store the name of the choice in case the choice is deleted
+    choice_price_impact = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)  # Store the price impact of the choice

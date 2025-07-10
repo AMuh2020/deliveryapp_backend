@@ -8,7 +8,7 @@ def send_push_message(data, to):
     print(f"Sending push message to {to} with data: {data}")
     message = messaging.Message(
         data=data,
-        token=to, # this device for now
+        token=to,
     )
     response = messaging.send(message)
     print('Successfully sent message:', response)

@@ -1,14 +1,15 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import CustomerProfile
+from .models import CustomerProfile, RestaurantStaffProfile
 
 class SignInSerializer(serializers.Serializer):
     identifier = serializers.CharField(required=True, allow_blank=True)
     password = serializers.CharField(write_only=True)
-    user_type = serializers.ChoiceField(choices=['customer', 'driver', 'restaurant'], required=False)
-    fcmtoken = serializers.CharField(required=False, allow_blank=True)
+    user_type = serializers.ChoiceField(choices=['customer', 'driver', 'restaurant_staff'], required=False)
+    fcm_token = serializers.CharField(required=False, allow_blank=True)
 
     def validate(self, data):
+        print(data)
         if not data.get('identifier') and not data.get('password'):
             raise serializers.ValidationError("phone number/email or password must be provided.")
         return data
@@ -44,3 +45,9 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
         # # Create a customer profile if needed
         # CustomerProfile.objects.create(user=user)
         return user
+
+class RestaurantStaffProfileSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = RestaurantStaffProfile
+        fields = ['restaurant', 'role']

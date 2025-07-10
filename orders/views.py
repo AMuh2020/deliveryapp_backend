@@ -2,33 +2,53 @@ from rest_framework.decorators import api_view, action
 from rest_framework.response import Response
 from rest_framework import status, viewsets
 from .models import Order, OrderItem, OrderItemChoices
-from .serializers import OrderSerializer, OrderCreateSerializer, OrderItemSendSerializer, OrderItemChoicesSerializer
+from .serializers import OrderSerializer, OrderCreateSerializer, OrderItemSendSerializer, OrderDetailSerializer
 # # from django.contrib.auth.models import User
 from rest_framework.views import APIView
 # from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated
-from users.models import CustomerProfile
+from users.models import CustomerProfile, RestaurantStaffProfile, DriverProfile
 from restaurants.models import Restaurant
 from restaurants.serializers import RestaurantSerializer
 from locations.models import Address
 
-# from .messages import send_push_message
 class OrderViewSet(viewsets.ModelViewSet):
     queryset = Order.objects.all()
-    serializer_class = OrderCreateSerializer  # Assuming you have a serializer for creating orders
+    serializer_class = OrderSerializer  # Assuming you have a serializer for creating orders
     permission_classes = [IsAuthenticated]
 
-    # due to serializer being set to OrderCreateSerializer, there are some issues with the retrieve method
-    # so we override the retrieve method to use OrderSerializer
-    def retrieve(self, request, *args, **kwargs):
-        instance = self.get_object()
-        serializer = OrderSerializer(instance)
-        print(f"Retrieved order: {serializer.data}")
-        return Response(serializer.data, status=status.HTTP_200_OK)
+    def get_queryset(self):
+        user = self.request.user
+        print(f"User requesting orders: {user}")
+        # 1. Default for Superusers/Admins: See all orders
+        if user.is_superuser:
+            return Order.objects.all()
+
+        # 2. Customers: See only their own orders
+        if user.user_type == 'customer':
+            customer = CustomerProfile.objects.filter(user=user).first()
+            print(f"Customer profile for user {user.id}: {customer}")
+            return Order.objects.filter(customer=customer)
+
+        # 3. Drivers: See only orders assigned to them (and maybe specific statuses)
+        if user.user_type == 'driver':
+            # Orders where they are the driver
+            driver = DriverProfile.objects.filter(user=user).first()
+            return Order.objects.filter(driver=driver)
+
+        # 4. Restaurant Owners: See orders for their restaurants
+        if user.user_type == 'restaurant_staff':
+            # restaurant staff can see orders for their restaurants
+            staff_restaurant = RestaurantStaffProfile.objects.filter(user=user).first().restaurant
+            return Order.objects.filter(restaurant=staff_restaurant)
+
+        # If a user doesn't fit any of these roles (or if 'is_customer' etc. aren't on User model)
+        # return an empty queryset to prevent any access
+        return Order.objects.none()
 
     def create(self, request, *args, **kwargs):
         # print(f"Request data: {request.data}")
-        serializer = self.get_serializer(data=request.data)
+        serializer = OrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         # print(f"Serializer data: {serializer.data}")
         order = serializer.save(user=request.user)
@@ -55,10 +75,9 @@ class OrderViewSet(viewsets.ModelViewSet):
     
     def list(self, request, *args, **kwargs):
         print(f"Request user: {request.user}")
-        customer = CustomerProfile.objects.filter(user=request.user).first()
-        queryset = self.get_queryset().filter(customer=customer)
-        serializer = OrderSerializer(queryset, many=True)
-        # add restaurant name to each order
+        # customer = CustomerProfile.objects.filter(user=request.user).first()
+        queryset = self.get_queryset()
+        serializer = OrderSerializer(queryset, many=True, context={'request': request})
         # for order in serializer.data:
         #     restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
         #     restaurant_serializer = RestaurantSerializer(restaurant)
@@ -79,7 +98,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         #     else:
         #         order['delivery_address'] = None
 
-        # print(f"Orders for customer {customer.user.id}: {serializer.data}")
+        # print(f"Orders for: {serializer.data}")
         return Response(serializer.data, status=status.HTTP_200_OK)
     
     @action(detail=True, methods=['get'], url_path='items')
