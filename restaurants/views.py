@@ -206,7 +206,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
 
     # endpoint for menu item options management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path='menu-items/(?P<menu_item_pk>\d+)/options')
+    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu-items/(?P<menu_item_pk>\d+)/options')
     def menu_item_options(self, request, pk=None, menu_item_pk=None):
         if request.method == 'GET':
             try:
@@ -245,7 +245,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
     
     # endpoint for option choices management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path='menu-items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices')
+    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu-items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices')
     def option_choices(self, request, pk=None, menu_item_pk=None, option_pk=None):
         if request.method == 'GET':
             try:
