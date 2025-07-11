@@ -29,7 +29,7 @@ PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY')
 
 # Database configuration
 # Load database configuration from a JSON file
-db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
+# db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
