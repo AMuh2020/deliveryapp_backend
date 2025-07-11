@@ -22,7 +22,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
+# SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'your-default-secret-key-123456789')
 
 PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY')
 PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY')
