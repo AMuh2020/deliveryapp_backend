@@ -39,7 +39,8 @@ ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '0.0.0.0','192.168.169.110','192.168.100.165',
                  '192.168.68.55','192.168.68.57','192.168.68.61',
                  '192.168.68.56','192.168.68.63','192.168.68.54',
-                 '192.168.68.51'
+                 '192.168.68.51', '34.35.28.228', 'www.amalgbewa.com',
+                 'amalgbewa.com',
                  ]
 
 DJANGO_SETTINGS_MODULE='delivery_app.settings'
@@ -214,6 +215,10 @@ AUTHENTICATION_BACKENDS = [
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # Directory to collect static files
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')  # Directory to store uploaded media files
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
