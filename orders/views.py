@@ -1,119 +1,115 @@
-# from rest_framework.decorators import api_view, action
-# from rest_framework.response import Response
-# from rest_framework import status, viewsets
-# from .models import Order, OrderItem
-# from restaurants.models import Addon, FoodItem, Restaurant
-# from .serializers import OrderSerializer, OrderItemSerializer
+from rest_framework.decorators import api_view, action
+from rest_framework.response import Response
+from rest_framework import status, viewsets
+from .models import Order, OrderItem, OrderItemChoices
+from .serializers import OrderSerializer, OrderCreateSerializer, OrderItemSendSerializer, OrderDetailSerializer
 # # from django.contrib.auth.models import User
-# from rest_framework.views import APIView
+from rest_framework.views import APIView
 # from rest_framework.authtoken.models import Token
-# from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
+from users.models import CustomerProfile, RestaurantStaffProfile, DriverProfile
+from restaurants.models import Restaurant
+from restaurants.serializers import RestaurantSerializer
+from locations.models import Address
 
-# from django.contrib.auth import get_user_model
+class OrderViewSet(viewsets.ModelViewSet):
+    queryset = Order.objects.all()
+    serializer_class = OrderSerializer  # Assuming you have a serializer for creating orders
+    permission_classes = [IsAuthenticated]
 
-# User = get_user_model()
-# from .messages import send_push_message
+    def get_queryset(self):
+        user = self.request.user
+        print(f"User requesting orders: {user}")
+        # 1. Default for Superusers/Admins: See all orders
+        if user.is_superuser:
+            return Order.objects.all()
 
-# class SaveOrderView(APIView):
-#     permission_classes = [IsAuthenticated]
-#     def post(self, request):
-#         # user ID will be sent in the request
-#         # get the user object
-#         user_obj = request.user
-#         if user_obj is None:
-#             return Response({'error': 'Invalid User'}, status=status.HTTP_401_UNAUTHORIZED)
-#         # itll contain a list of order items
-#         data = request.data
-#         print(data)
-#         restaurant_obj = Restaurant.objects.get(id=data['restaurant_id'])
-#         # create the order
-#         order_obj = Order.objects.create(
-#             user=user_obj,
-#             restaurant=restaurant_obj,
-#             restaurant_name=restaurant_obj.name,
-#             delivery_address=data['delivery_address'],
-#         )
-#         order_obj.save()
-#         # create the order items
-#         for order_item in data['order_items']:
-#             order_item_obj = OrderItem.objects.create(
-#                 order=order_obj,
-#                 food_item=FoodItem.objects.get(id=order_item['id']),
-#                 quantity=order_item['quantity'],
-#                 order_item_total=order_item['price'],
-#             )
-#             # add the addons to the order item
-#             for addon in order_item['addons']:
-#                 order_item_obj.addons.add(
-#                     Addon.objects.get(id=addon['id'])
-#                 )
-#             # calculate the total for the order item
-#             order_item_obj.order_item_total = order_item_obj.calculate_order_item_total()
-#             order_item_obj.save()
-#             print(order_item_obj.order_item_total)
+        # 2. Customers: See only their own orders
+        if user.user_type == 'customer':
+            customer = CustomerProfile.objects.filter(user=user).first()
+            print(f"Customer profile for user {user.id}: {customer}")
+            return Order.objects.filter(customer=customer)
 
-#         # service fee
-#         # order_obj.service_fee = order_obj.calculate_service_fee() create a function at some point
-#         order_obj.service_fee = 300.0
+        # 3. Drivers: See only orders assigned to them (and maybe specific statuses)
+        if user.user_type == 'driver':
+            # Orders where they are the driver
+            driver = DriverProfile.objects.filter(user=user).first()
+            return Order.objects.filter(driver=driver)
 
-#         # delivery fee
-#         # order_obj.delivery_fee = order_obj.calculate_delivery_fee() create a function at some point
-#         order_obj.delivery_fee = 500.0
+        # 4. Restaurant Owners: See orders for their restaurants
+        if user.user_type == 'restaurant_staff':
+            # restaurant staff can see orders for their restaurants
+            staff_restaurant = RestaurantStaffProfile.objects.filter(user=user).first().restaurant
+            return Order.objects.filter(restaurant=staff_restaurant)
 
-#         # calculate the subtotal for the order
-#         order_obj.subtotal = order_obj.calculate_subtotal()
-#         # calculate the total for the order
-#         order_obj.total = order_obj.calculate_total()
-#         order_obj.save()
-#         print(f"Total {order_obj.total}")
-#         # rest api response, return the order id, service_fee, delivery_fee, subtotal, total
-#         return Response({
-#             'order_id': order_obj.id,
-#             'service_fee': order_obj.service_fee,
-#             'delivery_fee': order_obj.delivery_fee,
-#             'subtotal': order_obj.subtotal,
-#             'total': order_obj.total,
-#         }, status=status.HTTP_201_CREATED)
+        # If a user doesn't fit any of these roles (or if 'is_customer' etc. aren't on User model)
+        # return an empty queryset to prevent any access
+        return Order.objects.none()
 
-# class OrdersViewSet(viewsets.ModelViewSet):
-#     serializer_class = OrderSerializer
+    def create(self, request, *args, **kwargs):
+        # print(f"Request data: {request.data}")
+        serializer = OrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # print(f"Serializer data: {serializer.data}")
+        order = serializer.save(user=request.user)
+        print(f"Order created: {order.id}, Total Amount: {order.total_amount}")
 
-#     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated])
-#     def user_orders(self, request):
-#         orders = Order.objects.filter(user=request.user).order_by('-created_at')
-#         serializer = OrderSerializer(orders, many=True)
-#         return Response(serializer.data, status=status.HTTP_200_OK)
-
-#     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
-#     def order_details(self, request):
-#         order_id = request.data['order_id']
-#         order = Order.objects.get(id=order_id)
-#         serializer = OrderSerializer(order)
-#         return Response(serializer.data, status=status.HTTP_200_OK)
+        # Optionally, send a push notification or perform other actions here
+        # send_push_message(order.user, "Your order has been created successfully!")
+        data = OrderSerializer(order).data
+        print(f"Order data to be returned: {data}")
+        return Response(data, status=status.HTTP_201_CREATED)
     
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel_order(self, request, pk=None):
+        print(f"Request data for cancelling order: {request.data}")
+        try:
+            order = self.get_object()
+            if order.status == 'cancelled':
+                return Response({'error': 'Order is already cancelled'}, status=status.HTTP_400_BAD_REQUEST)
+            order.status = 'cancelled'
+            order.save()
+            return Response({'message': 'Order cancelled successfully'}, status=status.HTTP_200_OK)
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
     
-#     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
-#     def order_status(self, request):
-#         order_id = request.data['order_id']
-#         order = Order.objects.get(id=order_id)
-#         return Response({'order_status':order.status}, status=status.HTTP_200_OK)
+    def list(self, request, *args, **kwargs):
+        print(f"Request user: {request.user}")
+        # customer = CustomerProfile.objects.filter(user=request.user).first()
+        queryset = self.get_queryset()
+        serializer = OrderSerializer(queryset, many=True, context={'request': request})
+        # for order in serializer.data:
+        #     restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
+        #     restaurant_serializer = RestaurantSerializer(restaurant)
+        #     order['restaurant'] = restaurant_serializer.data
+        #     delivery_address = Address.objects.filter(id=order['delivery_address']).first()
+        #     print(f"Delivery address for order {order['id']}: {delivery_address}")
+        #     # TODO: consider using seperate request to get delivery address details
+        #     if delivery_address:
+        #         order['delivery_address'] = {
+        #             'id': delivery_address.id,
+        #             'address_name': delivery_address.address_name,
+        #             'latitude': delivery_address.latitude,
+        #             'longitude': delivery_address.longitude,
+        #             # 'is_default': delivery_address.is_default,
+        #             # 'saved_address': delivery_address.saved_address,
+        #             # 'address_name': delivery_address.address_name,
+        #         }
+        #     else:
+        #         order['delivery_address'] = None
+
+        # print(f"Orders for: {serializer.data}")
+        return Response(serializer.data, status=status.HTTP_200_OK)
     
-#     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
-#     def accept_check(self, request):
-#         order_id = request.data['order_id']
-#         order = Order.objects.get(id=order_id)
-#         if order.status == 'cooking':
-#             return Response({'message':'Order accepted'}, status=status.HTTP_200_OK)
-#         elif order.status == 'pending':
-#             return Response({'message':'Order pending'}, status=status.HTTP_202_ACCEPTED)
-#         elif order.status == 'rejected':
-#             # todo in future pass along the reason for rejection
-#             return Response({'message':'Order rejected'}, status=status.HTTP_200_OK)
-    
-#     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated])
-#     def cancel_order(self, request):
-#         order_id = request.data['order_id']
-#         order = Order.objects.get(id=order_id)
-#         order.status = 'cancelled'
-#         order.save()
-#         return Response({'message':'Order rejected'}, status=status.HTTP_200_OK)
+    @action(detail=True, methods=['get'], url_path='items')
+    def items(self, request, pk=None):
+        try:
+            order = self.get_object()
+            # get all order items for the order
+            order_items = OrderItem.objects.filter(order=order)
+            # serialize the order items and include the menu item details
+            serializer = OrderItemSendSerializer(order_items, many=True)
+            # print(f"Order items for order {order.id}: {serializer.data}")
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)

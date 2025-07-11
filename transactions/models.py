@@ -1,6 +1,8 @@
 from django.db import models
 from orders.models import Order
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 
 
 
@@ -28,14 +30,39 @@ class Transaction(models.Model):
         ('commission', 'Commission'),
         ('refund', 'Refund'),
     )
-    entity_type = models.CharField(max_length=20, choices=(('customer', 'Customer'), ('driver', 'Driver'), ('business', 'Business'), ('admin', 'Admin')))
-    entity_id = models.PositiveIntegerField() # Stores ID of the related entity (user, business)
+
+    ENTITY_TYPE_CHOICES = (
+        ('customer', 'Customer'),
+        ('driver', 'Driver'),
+        ('business', 'Business'),
+        ('admin', 'Admin'),
+    )
+    STATUS_CHOICES = (
+        ('pending', 'Pending'),
+        ('completed', 'Completed'),
+        ('failed', 'Failed'),
+        ('refunded', 'Refunded'),
+    )
+
+    # This is the key part for the GenericForeignKey
+    # 1. A ForeignKey to ContentType
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    
+    # 2. An ID field to store the primary key of the related object
+    # It's common to name this `object_id` for clarity, matching Django's convention
+    object_id = models.PositiveIntegerField()
+    
+    # 3. The GenericForeignKey itself.
+    # It takes the names of the two fields we just defined.
+    # It's a "virtual" field and doesn't create a column in the database.
+    entity = GenericForeignKey('content_type', 'object_id')
     order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPE_CHOICES)
     timestamp = models.DateTimeField(auto_now_add=True)
     payment_gateway_ref = models.CharField(max_length=255, blank=True, null=True) # Reference from payment provider
-    status = models.CharField(max_length=20, choices=(('success', 'Success'), ('failed', 'Failed'), ('pending', 'Pending')), default='pending')
+    payment_reciept_link = models.URLField(blank=True, null=True)  # Link to payment receipt or proof
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     completed_at = models.DateTimeField(null=True, blank=True)  # When the transaction was completed
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

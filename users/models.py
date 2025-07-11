@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from restaurants.models import Restaurant
+from django.contrib.gis.db import models as gis_models
 
 class CustomUserManager(BaseUserManager):
     def _create_user(self, identifier, password, user_type, **extra_fields):
@@ -8,15 +9,19 @@ class CustomUserManager(BaseUserManager):
         Creates and saves a User with the given identifier (phone_number or email)
         and password, and user_type.
         """
+        print(f"Creating user with identifier: {identifier}, user_type: {user_type}, extra_fields: {extra_fields}")
         if not user_type:
             raise ValueError('The user_type must be set')
 
         # Determine if identifier is phone_number or email based on user_type
         if user_type in ['customer', 'driver']:
+            print(f"Creating user of type {user_type} with identifier: {identifier}")
             if not identifier:
                 raise ValueError('Users of type customer or driver must have a phone_number')
+            # customers wont use username, so we generate one from phone_number and first name for uniqueness
+            gen_username = extra_fields['first_name'] + identifier[-4:]
             # Normalize the phone number if needed (e.g., remove spaces, add country code prefix)
-            user = self.model(phone_number=identifier, user_type=user_type, **extra_fields)
+            user = self.model(username=gen_username, phone_number=identifier, user_type=user_type, **extra_fields)
         elif user_type == 'restaurant_staff':
             if not identifier:
                 raise ValueError('Users of type restaurant_staff must have an email')
@@ -27,6 +32,7 @@ class CustomUserManager(BaseUserManager):
                 raise ValueError('Admin users must have an email')
             user = self.model(username=identifier, user_type=user_type, **extra_fields)
         
+        print(f"User created with username: {user.username}, phone_number: {user.phone_number}, email: {user.email}, user_type: {user.user_type}")
         user.set_password(password)
         user.save(using=self._db)
         return user
@@ -36,6 +42,7 @@ class CustomUserManager(BaseUserManager):
         Creates and saves a regular User with the given identifier (phone_number or email)
         and password.
         """
+        print(f"Creating user with identifier: {identifier}, user_type: {user_type}, extra_fields: {extra_fields}")
         if not user_type:
             raise ValueError('User type must be provided (customer, driver, or restaurant_staff).')
         if user_type == 'admin':
@@ -78,8 +85,8 @@ class CustomUser(AbstractUser):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-
     objects = CustomUserManager()
+
     def __str__(self):
         if self.user_type == 'restaurant_staff' and self.email:
             return f"{self.email} ({self.user_type})"
@@ -90,28 +97,48 @@ class CustomUser(AbstractUser):
 
 class CustomerProfile(models.Model):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    # address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_profile')
     # Loyalty points, etc.
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def __str__(self):
+        return f"Profile of {self.user.first_name} ({self.user.user_type})"
+
 class DriverProfile(models.Model):
+    DRIVER_STATE = (
+        ('offline', 'Offline'),
+        ('available', 'Online'),
+        ('on_order_assignment', 'On Order Assignment'),
+        ('en_route_pickup', 'En Route to Pickup'),
+        ('en_route_delivery', 'En Route to Delivery'),
+    )
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
     profile_picture = models.ImageField(upload_to='driver_pics/', null=True, blank=True)  # Driver's profile picture
     license_number = models.CharField(max_length=50, unique=True)
     vehicle_type = models.CharField(max_length=50)
     vehicle_make_model = models.CharField(max_length=100)
     vehicle_plate_number = models.CharField(max_length=20)
-    is_available = models.BooleanField(default=True)
-    current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    current_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    is_available = models.BooleanField(default=False)
+    last_active = models.DateTimeField(auto_now=True)  # Last time the driver was active
+    driver_state = models.CharField(max_length=20, choices=DRIVER_STATE, default='offline')
+    # current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    # # postgres GIS field for storing driver's current location
+    # current_location = gis_models.PointField(srid=4326, null=True, blank=True)  # Using GIS PointField for latitude/longitude
+    # new driver location model
     # Add fields for ID verification, bank details for payouts
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 class RestaurantStaffProfile(models.Model):
+    RESTAURANT_ROLES=(
+        ("staff", "Staff"),
+        ("manager", "Manager")
+    )
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
-    restaurant = models.OneToOneField(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
     # TODO: add roles like manager and staff
+    role = models.CharField(max_length=20, choices=RESTAURANT_ROLES, default='staff' )
     def __str__(self):
-        return f"Profile of {self.user.username}, for restaurant {self.restaurant.restaurant_name}"
+        return f"Profile of {self.user.first_name}, for restaurant {self.restaurant.name}"

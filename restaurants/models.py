@@ -5,15 +5,14 @@ from django.utils import timezone
 
 
 class Restaurant(models.Model):
-    restaurant_name = models.CharField(max_length=255) # Specific name
-    address = models.CharField(max_length=255)
-    latitude = models.DecimalField(max_digits=9, decimal_places=6)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    name = models.CharField(max_length=255) # Specific name
+    restaurant_address = models.ForeignKey('locations.Address', on_delete=models.SET_NULL, related_name='restaurants', null=True) # ForeignKey to Address model
+    # latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    # longitude = models.DecimalField(max_digits=9, decimal_places=6)
     phone_number = models.CharField(max_length=15)
     email = models.EmailField()
     logo = models.ImageField(upload_to='restaurant_logos/', null=True, blank=True) # Logo image
-    # banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
-    # banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
+    banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     min_order_value = models.DecimalField(max_digits=6, decimal_places=2, default=0.00, blank=True, null=True) # Optional minimum for order
     average_delivery_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # E.g., 30-45 minutes
@@ -27,7 +26,7 @@ class Restaurant(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return self.restaurant_name
+        return self.name
 
     # Helper method to check if restaurant is currently open (backend logic)
     def is_currently_open(self):
@@ -50,7 +49,7 @@ class MenuCategory(models.Model): # Renamed from Category, specific to menu item
         unique_together = ('restaurant', 'name') # A restaurant can't have two categories with the same name
 
     def __str__(self):
-        return f"{self.restaurant.restaurant_name} - {self.name}"
+        return f"{self.restaurant.name} - {self.name}"
 
 class MenuItem(models.Model): # Renamed from Product
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='menu_items')
@@ -72,7 +71,7 @@ class MenuItem(models.Model): # Renamed from Product
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.restaurant.restaurant_name} - {self.name}"
+        return f"{self.restaurant.name} - {self.name}"
 
 class MenuItemOption(models.Model): # e.g., size, spice level, add-ons
     menu_item = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name='options')

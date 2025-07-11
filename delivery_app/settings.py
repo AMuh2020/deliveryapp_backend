@@ -11,6 +11,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 from pathlib import Path
+import json
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,14 +22,30 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-z%z1shi_sug37rj8t10ytoh_o4d2gwv8wywx#6)e5l()8%h6v1'
+SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
+
+PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
+PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
+
+# Database configuration
+# Load database configuration from a JSON file
+db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2']
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
+                 '0.0.0.0','192.168.169.110','192.168.100.165',
+                 '192.168.68.55','192.168.68.57','192.168.68.61',
+                 '192.168.68.56','192.168.68.63','192.168.68.54',
+                 '192.168.68.51'
+                 ]
 
+DJANGO_SETTINGS_MODULE='delivery_app.settings'
 
+# Firebase setup
+from .firebase_setup import *
+  
 # Application definition
 
 INSTALLED_APPS = [
@@ -43,15 +61,51 @@ INSTALLED_APPS = [
     'orders',  # Orders app
     'restaurants',  # Restaurants app
     'locations',  # Locations app
+    'transactions',  # Transactions app
     # 'notifications',  # Notifications app
     # 'reviews',  # Reviews app
+    'django.contrib.gis',  # For geographic data
+    'channels',  # For WebSocket support
+    'corsheaders',  # CORS headers for cross-origin requests
 ]
 # from django.contrib.auth import get_user_model
 # User = get_user_model()
 
+AUTH_USER_MODEL = 'users.CustomUser'  # Custom user model
 
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:3000",
+#     "http://192.168.100.165:3000", # Your Next.js development server IP
+# ]
+
+CORS_ALLOW_METHODS = [
+    "DELETE",
+    "GET",
+    "OPTIONS",
+    "POST",
+    "PUT",
+    "PATCH",
+]
+
+CORS_ALLOW_HEADERS = [
+    "accept",
+    "accept-encoding",
+    "authorization",
+    "content-type",
+    "dnt",
+    "origin",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+]
+
+# If you need to send credentials (cookies, HTTP auth headers)
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_ALL_ORIGINS = True
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',  # For handling CORS
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -79,18 +133,50 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'delivery_app.wsgi.application'
+ASGI_APPLICATION = 'delivery_app.asgi.application'
 
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
+
+# postgres database configuration
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.contrib.gis.db.backends.postgis',
+#         'NAME': db_config['POSTGRES_DB'],
+#         'USER': db_config['POSTGRES_USER'],
+#         'PASSWORD': db_config['POSTGRES_PASSWORD'],
+#         'HOST': db_config['POSTGRES_HOST'],
+#         'PORT': db_config['POSTGRES_PORT'],
+#     }
+# }
+# postgres database configuration with environment variables (prod)
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.contrib.gis.db.backends.postgis',
+        # 'NAME': os.environ.get('POSTGRES_DB', db_config['POSTGRES_DB']),
+        # 'USER': os.environ.get('POSTGRES_USER', db_config['POSTGRES_USER']),
+        # 'PASSWORD': os.environ.get('POSTGRES_PASSWORD', db_config['POSTGRES_PASSWORD']),
+        # 'HOST': os.environ.get('POSTGRES_HOST', db_config['POSTGRES_HOST']),
+        # 'PORT': os.environ.get('POSTGRES_PORT', db_config['POSTGRES_PORT']),
+        'NAME': 'postgres',  # Use the service name defined in docker-compose
+        'USER': 'amal',
+        'PASSWORD': 'LeasuM2025',
+        'HOST': 'localhost',  # Use the service name defined in docker-compose
+        'PORT': '5432',  # Default PostgreSQL port
     }
 }
 
+# POSTGIS CONFIG GDAL - MACOSX
+GDAL_LIBRARY_PATH = os.environ.get('GDAL_LIBRARY_PATH', '/opt/homebrew/lib/libgdal.dylib')
+GEOS_LIBRARY_PATH = os.environ.get('GEOS_LIBRARY_PATH', '/opt/homebrew/lib/libgeos_c.dylib')
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
@@ -138,7 +224,32 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-AUTH_USER_MODEL = 'users.CustomUser'  # Custom user model
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'  # Directory to store uploaded media files
+
+# Rest Framework settings
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # 'DEFAULT_PERMISSION_CLASSES': [
+    #     'rest_framework.permissions.IsAuthenticated',
+    # ],
+}
+
+# Channels settings for WebSocket support
+ASGI_APPLICATION = 'delivery_app.asgi.application'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            "hosts": [('127.0.0.1', 6379)], # Your Redis server
+        },
+    },
+}
+
+# command for starting the server
+# DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000
