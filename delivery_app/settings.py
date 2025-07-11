@@ -24,8 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
 
-PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
-PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
+PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY')
+PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY')
 
 # Database configuration
 # Load database configuration from a JSON file
