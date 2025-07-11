@@ -252,5 +252,7 @@ CHANNEL_LAYERS = {
     },
 }
 
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000
