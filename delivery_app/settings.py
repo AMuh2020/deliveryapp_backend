@@ -162,16 +162,11 @@ ASGI_APPLICATION = 'delivery_app.asgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.contrib.gis.db.backends.postgis',
-        # 'NAME': os.environ.get('POSTGRES_DB', db_config['POSTGRES_DB']),
-        # 'USER': os.environ.get('POSTGRES_USER', db_config['POSTGRES_USER']),
-        # 'PASSWORD': os.environ.get('POSTGRES_PASSWORD', db_config['POSTGRES_PASSWORD']),
-        # 'HOST': os.environ.get('POSTGRES_HOST', db_config['POSTGRES_HOST']),
-        # 'PORT': os.environ.get('POSTGRES_PORT', db_config['POSTGRES_PORT']),
-        'NAME': 'postgres',  # Use the service name defined in docker-compose
-        'USER': 'amal',
-        'PASSWORD': 'LeasuM2025',
-        'HOST': 'localhost',  # Use the service name defined in docker-compose
-        'PORT': '5432',  # Default PostgreSQL port
+        'NAME': os.environ.get('POSTGRES_DB'),
+        'USER': os.environ.get('POSTGRES_USER'),
+        'PASSWORD': os.environ.get('POSTGRES_PASSWORD'),
+        'HOST': os.environ.get('POSTGRES_HOST'),
+        'PORT': os.environ.get('POSTGRES_PORT'),
     }
 }
 
