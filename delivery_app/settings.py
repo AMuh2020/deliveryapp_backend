@@ -254,7 +254,9 @@ CHANNEL_LAYERS = {
 
 # Security settings
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+USE_X_FORWARDED_HOST = True
 # CSRF settings for secure cross-site request forgery protection
 CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF
 CSRF_TRUSTED_ORIGINS = [
