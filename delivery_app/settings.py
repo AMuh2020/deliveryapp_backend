@@ -256,7 +256,7 @@ CHANNEL_LAYERS = {
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # CSRF settings for secure cross-site request forgery protection
-# CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF
+CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF
 CSRF_TRUSTED_ORIGINS = [
     'https://amalgbwa.com',
     'https://www.amalgbewa.com',
