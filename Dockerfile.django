@@ -40,15 +40,7 @@ RUN useradd -m app && chown -R app:app /app && chown -R app:app /app/staticfiles
 # Switch to the non-root user
 USER app
 
-# Set environment variables - PostgreSQL
-# These are only needed if you are using os.environ.get in your settings.py
-ENV DATABASE_URL="delivery-db"
-ENV DJANGO_SETTINGS_MODULE=delivery_app.settings
-ENV POSTGRES_DB=deliveryDB
-ENV POSTGRES_USER=amal
-ENV POSTGRES_PASSWORD=LeasuM2025
-ENV POSTGRES_HOST=delivery-db
-ENV POSTGRES_PORT=5432
+# environment variables are set in the docker-compose file
 
 
 # GDAL/PROJ environment variables for Django's GEOS/GDAL backend
