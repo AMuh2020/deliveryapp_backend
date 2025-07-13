@@ -154,16 +154,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 # Call the assignment service.
                 # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
                 # The @action decorated view is synchronous by default, so direct call is fine.
-                assignment_initiated = assign_order_to_driver_service(order.id)
-                print(f"DEBUG: Driver assignment initiated for order {order.id}: {assignment_initiated}")
-                if not assignment_initiated:
-                    print(f"WARNING: Driver assignment for order {order.id} was not initiated successfully or no driver found.")
-                    # Optionally, include a message in the response for the restaurant
-                    # serializer.data['assignment_status'] = 'failed'
-                    # serializer.data['assignment_message'] = 'No drivers available or assignment error.'
-                else:
-                    print(f"DEBUG: Driver assignment for order {order.id} initiated successfully.")
-                    # serializer.data['assignment_status'] = 'initiated'
+                assign_order_to_driver_service(order.id)
+                
 
             return Response(serializer.data)
         

@@ -16,7 +16,7 @@ from asgiref.sync import async_to_sync
 class Order(models.Model):
     STATUS_CHOICES = (
         ('pending', 'Pending'),
-        ('accepted', 'Accepted'),
+        ('accepted', 'Restaurant_Accepted'),
         # ('pending_assignment', 'Pending Assignment'),
         ('assigned', 'Assigned to Driver'),
         ('preparing', 'Preparing'),
@@ -55,6 +55,15 @@ class Order(models.Model):
     estimated_delivery_time = models.DateTimeField(null=True, blank=True)
     actual_delivery_time = models.DateTimeField(null=True, blank=True)
     proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
+    # status timestamps
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    preparing_at = models.DateTimeField(null=True, blank=True)
+    ready_at = models.DateTimeField(null=True, blank=True)
+    picked_up_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
     # Consider adding `scheduled_delivery_time` for future orders
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -141,3 +150,18 @@ class OrderItemChoices(models.Model):
     choice = models.ForeignKey(OptionChoice, on_delete=models.SET_NULL, related_name='order_item_choices', null=True)
     choice_name = models.CharField(max_length=255)  # Store the name of the choice in case the choice is deleted
     choice_price_impact = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)  # Store the price impact of the choice
+
+# helps keep track of which drivers were sent assignment requests for a specific order
+class DriverOrderAssignment(models.Model):
+    CHOICES = (
+        ('accepted', 'Accepted'),
+        ('rejected', 'Rejected'),
+        ('pending', 'Pending'),
+    )
+    
+    pk = models.CompositePrimaryKey("driver", "order")
+    driver = models.ForeignKey(DriverProfile, on_delete=models.DO_NOTHING, related_name='order_assignments')
+    order = models.ForeignKey(Order, on_delete=models.DO_NOTHING, related_name='driver_assignments')
+    status = models.CharField(max_length=10, default='pending', choices=CHOICES)  # 'accepted', 'rejected', 'pending'
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    decision_at = models.DateTimeField(null=True, blank=True)  # When the makes their decision
