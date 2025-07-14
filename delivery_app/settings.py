@@ -227,7 +227,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'  # Directory to store uploaded media files
+MEDIA_ROOT = BASE_DIR / 'mediafiles'  # Directory to store uploaded media files
 
 # Rest Framework settings
 REST_FRAMEWORK = {
