@@ -351,3 +351,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
         }))
         username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
         print(f"Pushed delivery update for order {order_details.get('id')} to driver {username_for_log}")
+    
+    async def order_assign_request(self, event):
+        order_details = event['order_details']
+        message= event.get('message')
+        await self.send(text_data=json.dumps({
+            "type": "order_assign_request",
+            "order_details": order_details,
+            "message": message
+        }))

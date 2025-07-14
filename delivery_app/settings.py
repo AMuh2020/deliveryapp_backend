@@ -218,16 +218,12 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'  # Directory to collect static files
 
 MEDIA_URL = 'media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')  # Directory to store uploaded media files
+MEDIA_ROOT = BASE_DIR / 'mediafiles'  # Directory to store uploaded media files
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'mediafiles'  # Directory to store uploaded media files
 
 # Rest Framework settings
 REST_FRAMEWORK = {
@@ -247,7 +243,7 @@ CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
         'CONFIG': {
-            "hosts": [('redis', 6379)], # Your Redis server
+            "hosts": [(os.environ.get('REDIS_HOST'), 6379)], # Your Redis server
         },
     },
 }

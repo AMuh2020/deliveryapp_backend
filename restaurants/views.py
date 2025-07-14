@@ -147,7 +147,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
             if 'status' in request.data and \
                order.status != old_status and \
-               order.status in ['accepted', 'preparing']:
+               order.status in ['accepted']:
                 
                 print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
                 
