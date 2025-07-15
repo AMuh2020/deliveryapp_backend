@@ -1,0 +1,59 @@
+FROM python:3.13-slim-bookworm
+WORKDIR /app
+
+# Install gdal and other build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    binutils \
+    libproj-dev \
+    gdal-bin \
+    libgdal-dev \
+    # Other potential drivers you might need:
+    # libgdal-grass \
+    # libgdal-ogr \
+    # Add build-essential for some Python packages that might compile C extensions (e.g., psycopg2-binary)
+    build-essential \
+    pkg-config \
+    # If your psycopg2 is not binary, you might need libpq-dev
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy the actual application directory
+COPY deliveryapp_backend /app/
+COPY deliveryapp_backend/requirements.txt /app/
+
+RUN mkdir -p /app/staticfiles && \
+    chown -R 777 /app/staticfiles
+
+# Install required packages
+RUN pip install --no-cache-dir -r requirements.txt
+
+# expose port
+EXPOSE 8000
+
+# Consider running migrations during initial setup, but not every time the container starts.
+# A common pattern is to run migrations as part of a separate command or a pre-start script.
+# For development, you might add a command to docker-compose.yml like:
+# command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+
+# Create a non-root user to run the application
+RUN useradd -m app && chown -R app:app /app && chown -R app:app /app/staticfiles
+# Switch to the non-root user
+USER app
+
+# environment variables are set in the docker-compose file
+
+
+# GDAL/PROJ environment variables for Django's GEOS/GDAL backend
+# These paths are typical for Debian-based systems after installing libgdal-dev and libproj-dev
+ENV GDAL_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgdal.so
+ENV PROJ_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libproj.so
+
+# If you need GEOS (which GeoDjango typically does), set its path too
+ENV GEOS_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgeos_c.so
+
+# collectstatic and migrate commands
+# RUN python deliveryapp_backend/manage.py collectstatic --noinput
+# RUN python deliveryapp_backend/manage.py migrate --noinput
+
+# Command to run the Django development server
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "delivery_app.asgi:application"]

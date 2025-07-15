@@ -22,14 +22,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
+# SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'secrets.json').read())['django_secret_key']
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'your-default-secret-key-123456789')
 
-PAYSTACK_SECRET_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_secret_key']
-PAYSTACK_PUBLIC_KEY = json.loads(open(BASE_DIR / 'keys' / 'paystack.json').read())['paystack_public_key']
+PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY')
+PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY')
 
 # Database configuration
 # Load database configuration from a JSON file
-db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
+# db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -38,7 +39,8 @@ ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '0.0.0.0','192.168.169.110','192.168.100.165',
                  '192.168.68.55','192.168.68.57','192.168.68.61',
                  '192.168.68.56','192.168.68.63','192.168.68.54',
-                 '192.168.68.51'
+                 '192.168.68.51', '34.35.28.228', 'www.amalgbewa.com',
+                 'amalgbewa.com', '34.35.90.180'
                  ]
 
 DJANGO_SETTINGS_MODULE='delivery_app.settings'
@@ -161,16 +163,11 @@ ASGI_APPLICATION = 'delivery_app.asgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.contrib.gis.db.backends.postgis',
-        # 'NAME': os.environ.get('POSTGRES_DB', db_config['POSTGRES_DB']),
-        # 'USER': os.environ.get('POSTGRES_USER', db_config['POSTGRES_USER']),
-        # 'PASSWORD': os.environ.get('POSTGRES_PASSWORD', db_config['POSTGRES_PASSWORD']),
-        # 'HOST': os.environ.get('POSTGRES_HOST', db_config['POSTGRES_HOST']),
-        # 'PORT': os.environ.get('POSTGRES_PORT', db_config['POSTGRES_PORT']),
-        'NAME': 'postgres',  # Use the service name defined in docker-compose
-        'USER': 'amal',
-        'PASSWORD': 'LeasuM2025',
-        'HOST': 'localhost',  # Use the service name defined in docker-compose
-        'PORT': '5432',  # Default PostgreSQL port
+        'NAME': os.environ.get('POSTGRES_DB'),
+        'USER': os.environ.get('POSTGRES_USER'),
+        'PASSWORD': os.environ.get('POSTGRES_PASSWORD'),
+        'HOST': os.environ.get('POSTGRES_HOST'),
+        'PORT': os.environ.get('POSTGRES_PORT'),
     }
 }
 
@@ -218,15 +215,15 @@ AUTHENTICATION_BACKENDS = [
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # Directory to collect static files
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'mediafiles'  # Directory to store uploaded media files
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'  # Directory to store uploaded media files
 
 # Rest Framework settings
 REST_FRAMEWORK = {
@@ -246,10 +243,23 @@ CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
         'CONFIG': {
-            "hosts": [('127.0.0.1', 6379)], # Your Redis server
+            "hosts": [(os.environ.get('REDIS_HOST'), 6379)], # Your Redis server
         },
     },
 }
+
+# Security settings
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+USE_X_FORWARDED_HOST = True
+# CSRF settings for secure cross-site request forgery protection
+CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF
+CSRF_TRUSTED_ORIGINS = [
+    'https://amalgbewa.com',
+    'https://www.amalgbewa.com',
+    # Add other trusted origins if applicable
+]
 
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000

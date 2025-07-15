@@ -147,23 +147,15 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
             if 'status' in request.data and \
                order.status != old_status and \
-               order.status in ['accepted', 'preparing']:
+               order.status in ['accepted']:
                 
                 print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
                 
                 # Call the assignment service.
                 # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
                 # The @action decorated view is synchronous by default, so direct call is fine.
-                assignment_initiated = assign_order_to_driver_service(order.id)
-                print(f"DEBUG: Driver assignment initiated for order {order.id}: {assignment_initiated}")
-                if not assignment_initiated:
-                    print(f"WARNING: Driver assignment for order {order.id} was not initiated successfully or no driver found.")
-                    # Optionally, include a message in the response for the restaurant
-                    # serializer.data['assignment_status'] = 'failed'
-                    # serializer.data['assignment_message'] = 'No drivers available or assignment error.'
-                else:
-                    print(f"DEBUG: Driver assignment for order {order.id} initiated successfully.")
-                    # serializer.data['assignment_status'] = 'initiated'
+                assign_order_to_driver_service(order.id)
+                
 
             return Response(serializer.data)
         
@@ -206,7 +198,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
 
     # endpoint for menu item options management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path='menu-items/(?P<menu_item_pk>\d+)/options')
+    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu-items/(?P<menu_item_pk>\d+)/options')
     def menu_item_options(self, request, pk=None, menu_item_pk=None):
         if request.method == 'GET':
             try:
@@ -245,7 +237,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
     
     # endpoint for option choices management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path='menu-items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices')
+    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu-items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices')
     def option_choices(self, request, pk=None, menu_item_pk=None, option_pk=None):
         if request.method == 'GET':
             try:

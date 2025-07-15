@@ -1,0 +1,1 @@
+../venvd/Scripts/Activate.ps1

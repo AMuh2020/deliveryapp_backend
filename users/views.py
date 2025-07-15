@@ -2,10 +2,11 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model, authenticate, login
 from rest_framework.authtoken.models import Token
-from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer, RestaurantStaffProfileSerializer
+from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer, RestaurantStaffProfileSerializer, OTPSerializer
 from locations.models import Address
 from locations.serializers import AddressSerializer
-from .models import RestaurantStaffProfile, CustomerProfile
+from .models import RestaurantStaffProfile, CustomerProfile, OTP
+from rest_framework.decorators import action
 
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
@@ -222,6 +223,42 @@ class CustomerProfileView(generics.GenericAPIView):
 #     def post(self, request, *args, **kwargs):
 #         serializer = self.get_serializer()
 
-# Restuarant sign in view
-# class RestuarantSignInView(generics.GenericAPIView):
-#     serializer_class = ResstaurantStaffSignInSerializer
+# possibly switch this to a model view
+class OTPViews(generics.GenericAPIView):
+    def get(self, request, *args, **kwargs):
+        pass
+    
+    @action(detail=False, methods=['post'], url_path='otp-create')
+    def create_otp(self, request, *args, **kwargs):
+        # phone_number = request.get.data('phone_number')
+        OTPSerializer(request.data)
+        # gen OTP function
+        otp_code = generate_otp_code()
+
+        OTP.objects.create(
+            otp_code=otp_code,
+            phone_number=phone_number,
+        )
+        # send OTP function
+        send_otp_code(otp_code, phone_number)
+        return Response({'message':'OTP sent succesfully'}, status=status.HTTP_200_OK)
+    
+    @action(detail=False, methods=['post'], url_path='otp-verify')
+    def verify_otp(self, request, *args, **kwargs):
+        # phone_number = request.data.get('phone_number')
+        # otp_code = request.data.get('otp_code')
+        data = OTPSerializer(request.data).data
+        
+        # get latest otp code related to phone_number.
+        otp_obj = OTP.objects.get(
+            phone_number=phone_number,
+        )
+
+        if data.otp_code == otp_obj.otp_code:
+            print('succesful verification')
+        else:
+            print('unsuccesful verification')
+
+        return Response({'message':'OTP verified successfully'}, status=status.HTTP_200_OK)
+        
+

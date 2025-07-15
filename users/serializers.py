@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import CustomerProfile, RestaurantStaffProfile
+from .models import CustomerProfile, RestaurantStaffProfile, OTP
 
 class SignInSerializer(serializers.Serializer):
     identifier = serializers.CharField(required=True, allow_blank=True)
@@ -51,3 +51,8 @@ class RestaurantStaffProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = RestaurantStaffProfile
         fields = ['restaurant', 'role']
+
+class OTPSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OTP
+        fields = ['otp_code','phone_number']

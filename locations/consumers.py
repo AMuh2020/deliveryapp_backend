@@ -62,6 +62,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
             print(f"WebSocket disconnected for driver: {disconnected_username} (Profile ID: {disconnected_profile_id}) with code: {close_code}")
 
+
             if self.driver_group_name:
                 await self.channel_layer.group_discard(
                     self.driver_group_name,
@@ -148,8 +149,18 @@ class DriverConsumer(AsyncWebsocketConsumer):
         if not self.driver_profile: return
 
         self.driver_profile.is_available = is_online
-        if self.driver_profile.driver_state == 'offline':
-            self.driver_profile.driver_state = 'available' if is_online else 'offline'
+        # if the driver is not online, set state to offline unless they are in a specific state
+        # like en_route_pickup or en_route_delivery
+        if not is_online:
+            if self.driver_profile.driver_state not in ['en_route_pickup', 'en_route_driver']:
+                self.driver_profile.driver_state = 'offline'
+                
+        else:
+            # If the driver is coming online, set state to available unless they are already in a specific state
+            # like en_route_pickup or en_route_delivery
+            if self.driver_profile.driver_state not in ['en_route_pickup', 'en_route_delivery']:
+                self.driver_profile.driver_state = 'available'
+        
         self.driver_profile.last_active = timezone.now()
         self.driver_profile.save(update_fields=['driver_state','is_available', 'last_active'])
         username_for_log = self.driver_profile.user.username if self.driver_profile.user else "N/A"
@@ -163,22 +174,45 @@ class DriverConsumer(AsyncWebsocketConsumer):
         self.driver_profile.save(update_fields=['last_active'])
 
     # --- New Order Management Helper Methods ---
+    # this method helps keep track of driver assignments
+    @sync_to_async
+    def _handle_order_assignment_send(self, order_id):
+        from orders.models import Order, DriverOrderAssignment
+        try:
+            # order = Order.objects.get(id=order_id)
+
+            DriverOrderAssignment.objects.create(
+                driver=self.driver_profile,
+                order_id=order_id,
+                # status='pending' default
+            )
+            print(f"ORDER {order_id} sent to {self.driver_profile.user.username} - {self.driver_profile.user.phone_number}")
+        except Exception as e:
+            print(f"Error sending assignment request for order {order_id} to driver {self.driver_profile.user.username}")
 
     @sync_to_async
     def _handle_order_acceptance(self, order_id):
-        from orders.models import Order, OrderStatus, DriverOrderAssignment # Import models here
+        from orders.models import Order, DriverOrderAssignment # Import models here
         try:
             order = Order.objects.get(id=order_id)
             # Ensure the order is in a state where it can be accepted (e.g., 'PENDING_DRIVER_ASSIGNMENT')
-            # You might have an assignment table to manage this
-            assignment = DriverOrderAssignment.objects.get(order=order, driver=self.driver_profile, status='PENDING')
-            assignment.status = 'ACCEPTED'
-            assignment.accepted_at = timezone.now()
-            assignment.save()
+            if order.status in ['accepted']:
 
-            order.status = OrderStatus.ACCEPTED_BY_DRIVER # Or a similar status
-            order.assigned_driver = self.driver_profile
-            order.save(update_fields=['status', 'assigned_driver'])
+                order.status = 'assigned' # Or a similar status
+                order.driver = self.driver_profile
+                order.assigned_at = timezone.now()
+                order.save(update_fields=['status', 'driver', 'assigned_at'])
+                
+                # update driver assigned table
+                assignment = DriverOrderAssignment.objects.get(
+                    order=order,
+                    driver=self.driver_profile,
+                )
+                assignment.status = 'accepted'
+                assignment.decision_at = timezone.now()
+                assignment.save(update_fields=['status','decision_at'])
+            else:
+                raise Exception(f'Order status was in {order.status}, this cannot be correct')
 
             print(f"Order {order_id} accepted by driver {self.driver_profile.user.username}.")
             # Notify the restaurant/business or admin that the order has been accepted
@@ -196,29 +230,19 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
     @sync_to_async
     def _handle_order_denial(self, order_id, reason=None):
-        from orders.models import Order # Import models here
+        from orders.models import DriverOrderAssignment
+        from orders.services import assign_order_to_driver_service
         try:
-            order = Order.objects.get(id=order_id)
-            assignment = DriverOrderAssignment.objects.get(order=order, driver=self.driver_profile, status='PENDING')
-            assignment.status = 'DENIED'
-            assignment.denied_at = timezone.now()
-            assignment.denial_reason = reason
-            assignment.save()
-
-            # Logic to re-assign order or mark it as unassigned
-            order.assigned_driver = None # Clear assignment
-            order.status = OrderStatus.PENDING # Or a state indicating re-assignment needed
-            order.save(update_fields=['status', 'assigned_driver'])
-
-            print(f"Order {order_id} denied by driver {self.driver_profile.user.username}. Reason: {reason}")
-            # Notify the system/restaurant to find another driver
-            return True
-        except Order.DoesNotExist:
-            print(f"Order {order_id} not found for denial by driver {self.driver_profile.user.username}.")
-            return False
-        except DriverOrderAssignment.DoesNotExist:
-            print(f"No pending assignment for order {order_id} and driver {self.driver_profile.user.username}.")
-            return False
+            assignment = DriverOrderAssignment.objects.get(
+                driver=self.driver_profile,
+                order_id=order_id
+            )
+            assignment.status = 'rejected'
+            assignment.decision_at = timezone.now()
+            assignment.save(update_fields=['status','decision_at'])
+            # assign another driver
+            assign_order_to_driver_service(order_id)
+            
         except Exception as e:
             print(f"Error denying order {order_id} for driver {self.driver_profile.user.username}: {e}")
             return False
@@ -228,7 +252,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         from orders.models import Order, OrderStatus # Import models here
         try:
             order = Order.objects.get(id=order_id, assigned_driver=self.driver_profile)
-            order.status = OrderStatus.PICKED_UP # Set status to picked up
+            order.status = 'picked_up'  # Set status to picked up
             order.picked_up_at = timezone.now()
             order.save(update_fields=['status', 'picked_up_at'])
             print(f"Order {order_id} picked up confirmed by driver {self.driver_profile.user.username}.")
@@ -327,3 +351,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
         }))
         username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
         print(f"Pushed delivery update for order {order_details.get('id')} to driver {username_for_log}")
+    
+    async def order_assign_request(self, event):
+        order_details = event['order_details']
+        message= event.get('message')
+        await self.send(text_data=json.dumps({
+            "type": "order_assign_request",
+            "order_details": order_details,
+            "message": message
+        }))

@@ -142,3 +142,11 @@ class RestaurantStaffProfile(models.Model):
     role = models.CharField(max_length=20, choices=RESTAURANT_ROLES, default='staff' )
     def __str__(self):
         return f"Profile of {self.user.first_name}, for restaurant {self.restaurant.name}"
+    
+
+class OTP(models.Model):
+    otp_code = models.CharField()
+    phone_number = models.CharField()
+    time_verified = models.CharField()
+    time_to_expiry = models.DateTimeField() # and 5 minutes to current server time and save
+    created_at = models.DateTimeField(auto_now_add=True)
