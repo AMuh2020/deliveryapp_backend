@@ -231,16 +231,16 @@ class OTPViews(generics.GenericAPIView):
     @action(detail=False, methods=['post'], url_path='otp-create')
     def create_otp(self, request, *args, **kwargs):
         # phone_number = request.get.data('phone_number')
-        OTPSerializer(request.data)
+        data = OTPSerializer(request.data).data
         # gen OTP function
         otp_code = generate_otp_code()
 
         OTP.objects.create(
             otp_code=otp_code,
-            phone_number=phone_number,
+            phone_number=data.phone_number,
         )
         # send OTP function
-        send_otp_code(otp_code, phone_number)
+        send_otp_code(otp_code, data.phone_number)
         return Response({'message':'OTP sent succesfully'}, status=status.HTTP_200_OK)
     
     @action(detail=False, methods=['post'], url_path='otp-verify')
@@ -251,14 +251,16 @@ class OTPViews(generics.GenericAPIView):
         
         # get latest otp code related to phone_number.
         otp_obj = OTP.objects.get(
-            phone_number=phone_number,
+            phone_number=data.phone_number,
         )
 
         if data.otp_code == otp_obj.otp_code:
             print('succesful verification')
+            return Response({'message':'OTP verified successfully'}, status=status.HTTP_200_OK)
         else:
             print('unsuccesful verification')
+            return Response({'message':'Invalid OTP code'}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response({'message':'OTP verified successfully'}, status=status.HTTP_200_OK)
+        
         
 
