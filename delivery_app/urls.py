@@ -29,7 +29,7 @@ urlpatterns = [
     # path('api/', include('locations.urls')),  # Location-related endpoints
     path('api/', include('transactions.urls')),  # Transaction-related endpoints
     path('api/', include('locations.urls')),  # Location-related endpoints
-    path('get-csrf-token/', GetCsrfToken.as_view(), name='get_csrf_token'),  # CSRF token endpoint
+    path('api/get-csrf-token/', GetCsrfToken.as_view(), name='get_csrf_token'),  # CSRF token endpoint
 ]
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
