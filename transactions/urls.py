@@ -8,6 +8,6 @@ from rest_framework.routers import DefaultRouter
 
 urlpatterns = [
     path('transactions/init/', TransactionInitView.as_view(), name='transaction-init'),
-    path('transactions/verify/<reference>/', TransactionVerifyView.as_view(), name='transaction-verify'),
-    path('transactions/cancel/<reference>/', TransactionCancelView.as_view(), name='transaction-cancel'),
+    path('transactions/<reference>/verify/', TransactionVerifyView.as_view(), name='transaction-verify'),
+    path('transactions/<reference>/cancel/', TransactionCancelView.as_view(), name='transaction-cancel'),
 ]

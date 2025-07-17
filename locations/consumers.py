@@ -4,6 +4,8 @@ from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.contrib.gis.geos import Point
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
 
 # Import your DriverProfile and Order models here for type hinting/clarity,
 # but ensure actual imports in sync_to_async functions to avoid circular dependencies
@@ -78,8 +80,9 @@ class DriverConsumer(AsyncWebsocketConsumer):
             print("Received message from unauthenticated/unprofiled connection. Closing.")
             await self.close(code=1008)
             return
-
+        # print("Received message from driver consumer. Data:", text_data)
         data = json.loads(text_data)
+        print(f"Driver {self.user.username} received data: {data}")
         message_type = data.get('type')
         order_id = data.get('order_id') # Many messages will include an order_id
 
@@ -105,14 +108,18 @@ class DriverConsumer(AsyncWebsocketConsumer):
                 await self._handle_order_denial(order_id, data.get('reason'))
             else:
                 print("Order denial message missing order_id.")
+        elif message_type == 'get_current_order_status':
+            # send the current status of the order to the driver along with order details
+            await self._handle_get_order_status_request()
         elif message_type == 'order_picked_up_confirmation':
             if order_id:
                 await self._handle_order_picked_up_confirmation(order_id)
             else:
                 print("Order picked up confirmation missing order_id.")
         elif message_type == 'order_delivered_confirmation':
-            if order_id:
-                await self._handle_order_delivered_confirmation(order_id)
+            code = data.get('completion_code')
+            if order_id and code:
+                await self._handle_order_delivered_confirmation(order_id, code)
             else:
                 print("Order delivered confirmation missing order_id.")
         else:
@@ -152,13 +159,13 @@ class DriverConsumer(AsyncWebsocketConsumer):
         # if the driver is not online, set state to offline unless they are in a specific state
         # like en_route_pickup or en_route_delivery
         if not is_online:
-            if self.driver_profile.driver_state not in ['en_route_pickup', 'en_route_driver']:
+            if self.driver_profile.driver_state not in ['on_order_assignment', 'en_route_pickup', 'en_route_driver']:
                 self.driver_profile.driver_state = 'offline'
                 
         else:
             # If the driver is coming online, set state to available unless they are already in a specific state
             # like en_route_pickup or en_route_delivery
-            if self.driver_profile.driver_state not in ['en_route_pickup', 'en_route_delivery']:
+            if self.driver_profile.driver_state not in ['on_order_assignment', 'en_route_pickup', 'en_route_delivery']:
                 self.driver_profile.driver_state = 'available'
         
         self.driver_profile.last_active = timezone.now()
@@ -211,6 +218,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
                 assignment.status = 'accepted'
                 assignment.decision_at = timezone.now()
                 assignment.save(update_fields=['status','decision_at'])
+
+                # update driver profile
+                self.driver_profile.driver_state = 'on_order_assignment'
+                self.driver_profile.is_available = False
+                self.driver_profile.save(update_fields=['driver_state', 'is_available'])
+                
             else:
                 raise Exception(f'Order status was in {order.status}, this cannot be correct')
 
@@ -246,32 +259,47 @@ class DriverConsumer(AsyncWebsocketConsumer):
         except Exception as e:
             print(f"Error denying order {order_id} for driver {self.driver_profile.user.username}: {e}")
             return False
+        
+    @sync_to_async
+    def _handle_get_order_status_request(self):
+        from orders.models import Order
+        try:
+            # get latest order assigned to this driver
+            order = Order.objects.filter(driver=self.driver_profile).order_by('-created_at').first()
+            if not order:
+                print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.id}.")
+                return False
+            # send the current status of the order to the driver along with order details
+            async_to_sync(self.send)(text_data=json.dumps({
+                "type": "current_order_status",
+                "status": order.status,
+                "order_details": {
+                    "order_id": order.id,
+                    "restaurant_name": order.restaurant.name if order.restaurant else 'N/A',
+                    "pickup_address": order.restaurant.restaurant_address.street_address if order.restaurant and order.restaurant.restaurant_address else 'N/A',
+                    "delivery_address": order.delivery_address.street_address if order.delivery_address else 'N/A',
+                    "delivery_fee": str(order.delivery_fee),
+                    "customer_name": order.customer.user.get_full_name() or order.customer.user.username,
+                }
+            }))
+            print(f"Order status for {order.id} sent to driver {self.driver_profile.user.username}.")
+            return True
+        except Order.DoesNotExist:
+            print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.id}.")
+            return False
+        except Exception as e:
+            print(f"Error retrieving order status for driver {self.driver_profile.user.username}: {e}")
+            return False
 
     @sync_to_async
     def _handle_order_picked_up_confirmation(self, order_id):
-        from orders.models import Order, OrderStatus # Import models here
+        from orders.models import Order # Import models here
         try:
-            order = Order.objects.get(id=order_id, assigned_driver=self.driver_profile)
-            order.status = 'picked_up'  # Set status to picked up
+            order = Order.objects.get(id=order_id, driver=self.driver_profile)
+            order.status = 'on_the_way'  # Set status to picked up
             order.picked_up_at = timezone.now()
             order.save(update_fields=['status', 'picked_up_at'])
             print(f"Order {order_id} picked up confirmed by driver {self.driver_profile.user.username}.")
-
-            # Send a notification to the customer or relevant parties that the order is on its way
-            # This is where you might enable more frequent location updates from the driver.
-            # You might also want to send a message to the customer's channel group if they are tracking.
-            # Example:
-            # from channels.layers import get_channel_layer
-            # channel_layer = get_channel_layer()
-            # await channel_layer.group_send(
-            #     f"customer_{order.customer.id}",
-            #     {
-            #         "type": "order_status_update",
-            #         "order_id": str(order.id),
-            #         "status": "picked_up",
-            #         "message": "Your order has been picked up by the driver and is on its way!"
-            #     }
-            # )
             return True
         except Order.DoesNotExist:
             print(f"Order {order_id} not found or not assigned to driver {self.driver_profile.user.username} for pick up confirmation.")
@@ -281,28 +309,31 @@ class DriverConsumer(AsyncWebsocketConsumer):
             return False
 
     @sync_to_async
-    def _handle_order_delivered_confirmation(self, order_id):
-        from orders.models import Order, OrderStatus # Import models here
+    def _handle_order_delivered_confirmation(self, order_id, code):
+        from orders.models import Order # Import models here
         try:
-            order = Order.objects.get(id=order_id, assigned_driver=self.driver_profile)
-            order.status = OrderStatus.DELIVERED # Set status to delivered
-            order.delivered_at = timezone.now()
-            order.save(update_fields=['status', 'delivered_at'])
-            print(f"Order {order_id} delivered confirmed by driver {self.driver_profile.user.username}.")
-
-            # Send final notification to customer, mark driver as available again
-            # from channels.layers import get_channel_layer
-            # channel_layer = get_channel_layer()
-            # await channel_layer.group_send(
-            #     f"customer_{order.customer.id}",
-            #     {
-            #         "type": "order_status_update",
-            #         "order_id": str(order.id),
-            #         "status": "delivered",
-            #         "message": "Your order has been successfully delivered!"
-            #     }
-            # )
-            # await self._update_driver_status_on_db(is_online=True) # Driver is now available for new orders
+            order = Order.objects.get(id=order_id, driver=self.driver_profile)
+            if order.delivery_confirm_code != code:
+                print(f"Invalid delivery confirmation code {code} for order {order_id} by driver {self.driver_profile.user.username}.")
+                # notify the driver that the code is incorrect
+                async_to_sync(self.send)(text_data=json.dumps({
+                    "type": "delivery_confirm_response",
+                    "order_id": order_id,
+                    "response": "rejected",
+                }))
+                return False
+            else:
+                order.status = 'delivered' # Set status to delivered
+                order.delivered_at = timezone.now()
+                order.save(update_fields=['status', 'delivered_at'])
+                print(f"Order {order_id} delivered confirmed by driver {self.driver_profile.user.username}.")
+                # Notify the driver that the delivery was successful
+                async_to_sync(self.send)(text_data=json.dumps({
+                    "type": "delivery_confirm_response",
+                    "order_id": order_id,
+                    "response": "accepted",
+                }))
+            
             return True
         except Order.DoesNotExist:
             print(f"Order {order_id} not found or not assigned to driver {self.driver_profile.user.username} for delivery confirmation.")
@@ -322,6 +353,32 @@ class DriverConsumer(AsyncWebsocketConsumer):
         username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
         print(f"Pushed new order {order_details.get('id')} to driver {username_for_log}")
 
+    async def order_status_update(self, event):
+        status = event.get('status', 'unknown')
+        message = event.get('message', 'No additional information provided.')
+        order_id = event.get('order_id', 'unknown')
+        await self.send(text_data=json.dumps({
+            "type": "order_status_update",
+            "order_id": order_id,
+            "status": status,
+            "message": message
+        }))
+        # username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
+        print(f"Pushed order status update for order {order_id} to driver {event.get('driver_id','unknown')} with status '{status}'")
+
+    async def current_order_status(self, event):
+        order_id = event.get('order_id')
+        status = event.get('status', 'unknown')
+        order_details = event.get('details', {})
+        await self.send(text_data=json.dumps({
+            "type": "current_order_status",
+            "order_id": order_id,
+            "status": status,
+            "order_details": order_details
+        }))
+        username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
+        print(f"Pushed order status response for order {order_id} to driver {username_for_log} with status '{status}'")
+
     async def driver_force_offline(self, event):
         reason = event.get('reason', 'Inactive for too long.')
         await self.send(text_data=json.dumps({
@@ -339,7 +396,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             "message": "Your assigned order is now ready for pickup at the restaurant!"
         }))
         username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
-        print(f"Pushed 'order ready for pickup' notification for order {order_details.get('id')} to driver {username_for_log}")
+        print(f"Pushed 'order ready for pickup' notification for order {order_details.get('order_id')} to driver {username_for_log}")
 
     async def order_delivery_update(self, event):
         order_details = event['order_details']
@@ -360,3 +417,14 @@ class DriverConsumer(AsyncWebsocketConsumer):
             "order_details": order_details,
             "message": message
         }))
+    
+    async def delivery_confirm_response(self, event):
+        order_id = event.get('order_id')
+        response = event.get('response', 'accepted')
+        await self.send(text_data=json.dumps({
+            "type": "order_confirm_response",
+            "order_id": order_id,
+            "response": response
+        }))
+        username_for_log = await sync_to_async(lambda: self.driver_profile.user.username)() if self.driver_profile else "N/A"
+        print(f"Pushed order confirmation response for order {order_id} to driver {username_for_log} with response '{response}'")

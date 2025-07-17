@@ -4,15 +4,39 @@ from firebase_admin import messaging
 registration_token = 'cqlIHI9rRKKoDJ79ulrpL9:APA91bHm0GP5tY7OTOxlEl8gbrdX9OyxWoiIUH_m6NtagPXYNvHP4FueuqHgUoyyvni1Ih57GjTfc1UF-MLab6MSA1mrnHe_GJUdiOPXt35qHC74Pf1zNGI'
 
 # send push message
-def send_push_message(data, to):
+def send_push_message(data, to, bulk=False):
+    """Send a push message using Firebase Cloud Messaging (FCM).
+    Args:
+        data (dict): The data to send in the push message.
+        to (str): The FCM registration token or topic to send the message to.
+        bulk (bool): If True, sends the message to multiple tokens.
+    """
     print(f"Sending push message to {to} with data: {data}")
-    message = messaging.Message(
-        data=data,
-        token=to,
-    )
-    response = messaging.send(message)
-    print('Successfully sent message:', response)
-    return
+    if bulk:
+        # For bulk messages, use the `send_multicast` method
+        message = messaging.MulticastMessage(
+            data=data,
+            tokens=to,  # `to` should be a list of tokens for bulk messages
+        )
+        response = messaging.send_multicast(message)
+        print('Successfully sent bulk message:', response)
+        if response.failure_count > 0:
+            responses = response.responses
+            failed_tokens = []
+            for idx, resp in enumerate(responses):
+                if not resp.success:
+                    # The order of responses corresponds to the order of the registration tokens.
+                    failed_tokens.append(to[idx])
+            print(f'List of tokens that caused failures: {failed_tokens}')
+        return
+    else:
+        message = messaging.Message(
+            data=data,
+            token=to,
+        )
+        response = messaging.send(message)
+        print('Successfully sent message:', response)
+        return
 
 # send_push_message({}, registration_token)
 

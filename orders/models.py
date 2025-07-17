@@ -1,6 +1,6 @@
 from django.db import models
 from django.utils import timezone
-from users.models import DriverProfile, CustomerProfile
+from users.models import DriverProfile, CustomerProfile, RestaurantStaffProfile
 from restaurants.models import Restaurant, MenuItemOption, OptionChoice
 from locations.models import Address
 from restaurants.models import MenuItem
@@ -16,9 +16,11 @@ from asgiref.sync import async_to_sync
 class Order(models.Model):
     STATUS_CHOICES = (
         ('pending', 'Pending'),
-        ('accepted', 'Restaurant_Accepted'),
+        ('accepted', 'Restaurant Accepted'),
         # ('pending_assignment', 'Pending Assignment'),
         ('assigned', 'Assigned to Driver'),
+        # ('awaiting_payment', 'Awaiting Payment'), # Both driver and restaurant have accepted
+        ('paid', 'Payment Confirmed'), # Customer paid
         ('preparing', 'Preparing'),
         ('ready', 'Ready for Pickup'),
         ('on_the_way', 'On the Way'),
@@ -55,6 +57,7 @@ class Order(models.Model):
     estimated_delivery_time = models.DateTimeField(null=True, blank=True)
     actual_delivery_time = models.DateTimeField(null=True, blank=True)
     proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
+    delivery_confirm_code = models.CharField(max_length=4, null=True, blank=True)  # Code for driver to confirm delivery
     # status timestamps
     accepted_at = models.DateTimeField(null=True, blank=True)
     assigned_at = models.DateTimeField(null=True, blank=True)
@@ -81,8 +84,9 @@ def status_change_notification(sender, instance, **kwargs):
         except sender.DoesNotExist:
             old_instance = None # This is a new instance
 
-        # --- Notify Customer via FCM (Your existing logic) ---
+        
         if old_instance and old_instance.status != instance.status:
+            # --- Notify Customer via FCM ---
             customer_message = {
                 'title': 'Order Status Update',
                 'type': 'order_status_update', # Customer-facing type
@@ -91,38 +95,66 @@ def status_change_notification(sender, instance, **kwargs):
             }
             if instance.customer and instance.customer.user and instance.customer.user.fcm_token:
                 send_push_message(customer_message, instance.customer.user.fcm_token)
+            
+            # notify ALL restaurant staff via FCM
+            if instance.restaurant:
+                restaurant_staff_fcm_tokens = []
+                restaurant_staffs = RestaurantStaffProfile.objects.filter(restaurant=instance.restaurant)
+                for staff in restaurant_staffs:
+                    # Only send to staff with a valid FCM token
+                    if staff.user and staff.user.fcm_token:
+                        restaurant_staff_fcm_tokens.append(staff.user.fcm_token)
+                if restaurant_staff_fcm_tokens:
+                    restaurant_message = {
+                        'title': 'Order Status Update',
+                        'type': 'order_status_update', # Restaurant-facing type
+                        'order_id': str(instance.pk),
+                        'status': str(instance.status),
+                    }
+                    send_push_message(restaurant_message, restaurant_staff_fcm_tokens, bulk=True)
+                    print(f"DEBUG: Sent restaurant staff push notification for order {instance.pk} with status {instance.status}")
 
-        # --- NEW: WebSocket Notification for Driver Assignment ---
-        # This triggers when assigned_driver is set or changed, AND a driver is actually assigned
-        if (old_instance is None or old_instance.driver != instance.driver) \
-           and instance.driver:
-            print(f"DEBUG: Order {instance.pk} assigned to driver {instance.driver.user}. Triggering WS push.")
+        # --- Order status update for driver ---
+        if old_instance and old_instance.status != instance.status and instance.driver:
+            # driver_message = {
+            #     'title': 'Order Status Update',
+            #     'type': 'order_status_update', # Driver-facing type
+            #     'order_id': str(instance.pk),
+            #     'status': str(instance.status),
+            # }
+            # if instance.driver.user and instance.driver.user.fcm_token:
+            #     send_push_message(driver_message, instance.driver.user.fcm_token)
 
-            channel_layer = get_channel_layer()
-            driver_user_id = instance.driver.user.id
-            driver_group_name = f'driver_{driver_user_id}'
-
-            order_assignment_message = {
-                'type': 'new_order_assigned', # Matches DriverConsumer method
-                'order_details': {
-                    'order_id': str(instance.pk),
-                    'restaurant_name': instance.restaurant.name if instance.restaurant else 'N/A',
-                    'pickup_address': instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
-                    'dropoff_address': instance.delivery_address.street_address if instance.delivery_address else 'N/A',
-                    'delivery_fee': str(instance.delivery_fee),
-                    'customer_name': instance.customer.user.get_full_name() or instance.customer.user.username,
-                    # Add any other crucial details
-                }
-            }
-            print(f"DEBUG: IN ORDERS/MODELS.PY - Sending WS message to driver {instance.driver.user} for order {instance.pk}. with group {driver_group_name} with message: {order_assignment_message}")
-            try:
+            # if instance is ready, different method
+            if instance.status == 'ready':
+                # Notify driver via WebSocket
+                channel_layer = get_channel_layer()
                 async_to_sync(channel_layer.group_send)(
-                    driver_group_name,
-                    order_assignment_message
+                    f"driver_{instance.driver.user.id}",
+                    {
+                        "type": "order_ready_for_pickup",
+                        "order_details": {
+                            "order_id": str(instance.pk),
+                            "restaurant_name": instance.restaurant.name if instance.restaurant else 'N/A',
+                            "pickup_address": instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
+                            "delivery_address": instance.delivery_address.street_address if instance.delivery_address else 'N/A',
+                            "delivery_fee": str(instance.delivery_fee),
+                            "customer_name": instance.customer.user.get_full_name() or instance.customer.user.username,
+                        }
+                    }
                 )
-                print(f"DEBUG: WS message sent to driver {instance.driver.user} for order {instance.pk}.")
-            except Exception as e:
-                print(f"ERROR: Failed to send WS message to driver {instance.driver.user}: {e}")
+            else:
+                channel_layer = get_channel_layer()
+                async_to_sync(channel_layer.group_send)(
+                    f"driver_{instance.driver.user.id}",
+                    {
+                        "type": "order_status_update",
+                        "order_id": str(instance.pk),
+                        "status": str(instance.status),
+                        "driver_id": instance.driver.user.id,
+                    }
+                )
+            print(f"DEBUG: WS message sent to driver {instance.driver.user.username} for order {instance.pk} with status {instance.status}")
         
 
 

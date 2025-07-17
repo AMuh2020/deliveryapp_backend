@@ -53,3 +53,5 @@ coverage.xml
 drf_example
 
 keys/
+
+staticfiles/

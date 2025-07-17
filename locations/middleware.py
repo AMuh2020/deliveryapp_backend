@@ -38,17 +38,17 @@ class TokenAuthMiddleware:
         print("DEBUG: TokenAuthMiddleware initialized.")
 
     async def __call__(self, scope, receive, send):
-        print("DEBUG: TokenAuthMiddleware __call__ entered.")
+        # print("DEBUG: TokenAuthMiddleware __call__ entered.")
         headers = dict(scope['headers'])
         auth_header = headers.get(b'authorization', b'').decode('utf-8')
 
         initial_user = scope.get('user', AnonymousUser())
-        print(f"DEBUG: Initial user in scope before custom auth: {initial_user}")
+        # print(f"DEBUG: Initial user in scope before custom auth: {initial_user}")
 
         user = AnonymousUser()
 
         if auth_header:
-            print(f"DEBUG: Authorization header found: {auth_header}")
+            # print(f"DEBUG: Authorization header found: {auth_header}")
             try:
                 token_type, token_string = auth_header.split(' ', 1)
                 print(f"DEBUG: Token Type: {token_type}, Token String (first 10): {token_string[:10]}...")
@@ -61,8 +61,10 @@ class TokenAuthMiddleware:
                     print(f"DEBUG: Unknown token type: {token_type}. Expected 'Token'.")
             except ValueError:
                 print("DEBUG: Invalid Authorization header format (missing space or token part).")
+                pass
             except Exception as e:
                 print(f"DEBUG: Unexpected error in TokenAuthMiddleware during header processing: {e}")
+                pass
         else:
             print("DEBUG: No Authorization header found.")
 
@@ -71,7 +73,7 @@ class TokenAuthMiddleware:
         scope['auth'] = user
 
         print(f"DEBUG: User in scope after custom auth: {scope['user'].username if scope['user'].is_authenticated else 'Anonymous'}")
-        print("DEBUG: TokenAuthMiddleware __call__ exiting.")
+        # print("DEBUG: TokenAuthMiddleware __call__ exiting.")
         return await self.app(scope, receive, send)
 
 # This helper function is correct for chaining your custom middleware with AuthMiddlewareStack.

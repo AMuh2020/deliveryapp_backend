@@ -66,7 +66,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         try:
             order = self.get_object()
             if order.status == 'cancelled':
-                return Response({'error': 'Order is already cancelled'}, status=status.HTTP_400_BAD_REQUEST)
+                return Response({'error': 'Order is already cancelled'}, status=status.HTTP_200_OK)
             order.status = 'cancelled'
             order.save()
             return Response({'message': 'Order cancelled successfully'}, status=status.HTTP_200_OK)
@@ -77,7 +77,10 @@ class OrderViewSet(viewsets.ModelViewSet):
         print(f"Request user: {request.user}")
         # customer = CustomerProfile.objects.filter(user=request.user).first()
         queryset = self.get_queryset()
-        serializer = OrderSerializer(queryset, many=True, context={'request': request})
+        if request.user.user_type == 'restaurant_staff':
+            serializer = OrderDetailSerializer(queryset, many=True, context={'request': request})
+        else:
+            serializer = OrderSerializer(queryset, many=True, context={'request': request})
         # for order in serializer.data:
         #     restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
         #     restaurant_serializer = RestaurantSerializer(restaurant)
@@ -113,3 +116,24 @@ class OrderViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+    
+    # @action(detail=True, methods=['post'], url_path='complete')
+    # def delivery_confirm_code(self, request, pk=None):
+    #     """ Endpoint for delivery driver to confirm order delivery using a code.
+    #     """
+    #     try:
+    #         order = self.get_object()
+    #         code = request.data.get('code')
+    #         print(f"Received code for order {order.id}: {code}")
+    #         if not code:
+    #             return Response({'error': 'Code is required'}, status=status.HTTP_400_BAD_REQUEST)
+            
+    #         # Check if the code matches the order's delivery confirm code
+    #         if order.delivery_confirm_code == code:
+    #             order.status = 'delivered'
+    #             order.save(save_fields=['status'])
+    #             return Response({'message': 'Order delivery confirmed successfully'}, status=status.HTTP_200_OK)
+    #         else:
+    #             return Response({'error': 'Invalid confirmation code'}, status=status.HTTP_400_BAD_REQUEST)
+    #     except Order.DoesNotExist:
+    #         return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)

@@ -23,7 +23,7 @@ def  assign_order_to_driver_service(order_id):
     """
     print(f"DEBUG: Starting order assignment service for order {order_id}.")
     try:
-        order = Order.objects.select_related('driver').get(id=order_id)
+        order = Order.objects.get(id=order_id)
 
         if order.status != 'accepted':
             print(f"Order {order_id} is not in accepted status.")
@@ -34,15 +34,16 @@ def  assign_order_to_driver_service(order_id):
         #    Assuming Driver model has is_available and last_active fields
         #    You might need to filter by geographic proximity here too.
 
-        drivers_who_rejected = DriverOrderAssignment.objects.filter(order=order).select_related('driver')
-
+        drivers_who_rejected = DriverOrderAssignment.objects.filter(order=order).only('driver')
+        print(f"DEBUG: Drivers who rejected order {order_id}: {drivers_who_rejected}")
         threshold_time = timezone.now() - timezone.timedelta(minutes=10) # e.g., active in last 10 mins
         eligible_drivers = DriverProfile.objects.filter(
             is_available=True,
-            driver_state='available', # Assuming you have a state field to check availability
+            driver_state='available',
             # last_active__gte=threshold_time
-        ).order_by('?').exclude(drivers_who_rejected)
-
+        )
+        # ).exclude(drivers_who_rejected).order_by('?')
+        print(f"DEBUG: Eligible drivers for order {order_id}: {eligible_drivers}")
         if not eligible_drivers.exists():
             print(f"No eligible drivers found for delivering order {order_id}.")
             return False # No driver found
@@ -62,7 +63,14 @@ def  assign_order_to_driver_service(order_id):
                 driver_group_name,
                 {
                     "type":"order_assign_request",
-                    "order_details":{}
+                    "order_details":{
+                        "order_id": str(order_id),
+                        "restaurant_name": order.restaurant.name if order.restaurant else 'N/A',
+                        "pickup_address": order.restaurant.restaurant_address.street_address if order.restaurant and order.restaurant.restaurant_address else 'N/A',
+                        "delivery_address": order.delivery_address.street_address if order.delivery_address else 'N/A',
+                        "delivery_fee": str(order.delivery_fee),
+                        "customer_name": order.customer.user.get_full_name() or order.customer.user.username,
+                    }
                 }
             )
             print(f"DEBUG: WS message sent to driver {selected_driver} for order {order_id}.")

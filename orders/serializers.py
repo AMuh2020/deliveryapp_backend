@@ -5,6 +5,8 @@ from locations.models import Address
 from locations.serializers import AddressSerializer
 from restaurants.models import Restaurant, MenuItemOption, OptionChoice, MenuItem
 from restaurants.serializers import RestaurantSerializer
+from .utils import generate_delivery_confirm_code
+from django.utils import timezone
 
 class OrderSerializer(serializers.ModelSerializer):
     class Meta:
@@ -165,7 +167,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         fields = [
             'restaurant', 'delivery_address', 
             'special_instructions', 
-            'proof_of_delivery_image', 'items'
+            'proof_of_delivery_image', 'items','delivery_confirm_code'
         ]
 
     def create(self, validated_data):
@@ -196,7 +198,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         order.subtotal_amount = subtotal_amount
 
         # TODO: Handle delivery fee, probably after setup of PostGIS, to do dynamic distance calculations
-        delivery_fee = 0  # Placeholder for delivery fee calculation
+        delivery_fee = 500  # Placeholder for delivery fee calculation
         order.delivery_fee = delivery_fee
 
         # TODO: Handle service fee after payment gateway setup
@@ -205,6 +207,10 @@ class OrderCreateSerializer(serializers.ModelSerializer):
 
         # Calculate total amount
         order.total_amount = subtotal_amount + delivery_fee + service_fee
+        print(f"Total amount calculated: {order.total_amount}")
+
+        # generate a delivery confirmation code
+        order.delivery_confirm_code = generate_delivery_confirm_code()
 
         # Save the order instance to the database
         order.save()
@@ -264,6 +270,26 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         model = Order
         fields = [
             'id', 'restaurant_name',
-            'total_amount', 'status', 'order_date', 'created_at', 'updated_at',
+            'total_amount', 'status', 'order_date', 'created_at', 'updated_at','accepted_at',
+            'assigned_at', 'ready_at', 'delivered_at', 'cancelled_at',
             'items' # This will contain the full nested structure
         ]
+        read_only_fields = ['id', 'created_at', 'updated_at', 'accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
+    
+    # when saving depending on the previous order status we update the corresponding timestamps
+    def update(self, instance, validated_data):
+        print(f"Updating order {instance.id} with data: {validated_data}")
+        previous_status = instance.status
+        instance = super().update(instance, validated_data)
+        print(f"Previous status: {previous_status}, New status: {instance.status}")
+        if previous_status != instance.status:
+            if instance.status == 'accepted':
+                instance.accepted_at = timezone.now()
+            elif instance.status == 'preparing':
+                instance.preparing_at = timezone.now()
+            elif instance.status == 'ready':
+                instance.ready_at = timezone.now()
+            elif instance.status == 'cancelled':
+                instance.cancelled_at = timezone.now()
+        instance.save()
+        return instance

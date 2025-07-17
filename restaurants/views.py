@@ -145,8 +145,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             
             # Check if the status has changed AND it's a trigger status
             print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
-            if 'status' in request.data and \
-               order.status != old_status and \
+            if order.status != old_status and \
                order.status in ['accepted']:
                 
                 print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
