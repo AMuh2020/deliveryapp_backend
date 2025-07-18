@@ -20,6 +20,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
     driver_profile = None
 
     async def connect(self):
+        print('Connecting driver consumer...')
         if not self.scope["user"].is_authenticated:
             print("WebSocket connection refused: User not authenticated.")
             await self.close(code=1008)

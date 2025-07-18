@@ -55,3 +55,5 @@ drf_example
 keys/
 
 staticfiles/
+
+mediafiles/

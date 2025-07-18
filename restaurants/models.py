@@ -76,8 +76,13 @@ class MenuItem(models.Model): # Renamed from Product
 class MenuItemOption(models.Model): # e.g., size, spice level, add-ons
     menu_item = models.ForeignKey(MenuItem, on_delete=models.CASCADE, related_name='options')
     name = models.CharField(max_length=100) # e.g., "Size", "Additions", "Spice Level"
+    description = models.TextField(blank=True, null=True) # Optional description of the option
     is_required = models.BooleanField(default=False) # Is this option mandatory?
     allow_multiple_choices = models.BooleanField(default=False) # Can select multiple (e.g., multiple toppings)
+    display_order = models.PositiveSmallIntegerField(default=0) # Order of options in UI
+    # max and min choices if allow_multiple_choices is True
+    min_choices = models.PositiveSmallIntegerField(default=1) # Minimum choices if multiple allowed
+    max_choices = models.PositiveSmallIntegerField(default=1) # Maximum choices if multiple allowed
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -87,7 +92,7 @@ class MenuItemOption(models.Model): # e.g., size, spice level, add-ons
 class OptionChoice(models.Model): # e.g., "Small", "Medium", "Large" for "Size"; "Extra Cheese", "Pepperoni"
     option = models.ForeignKey(MenuItemOption, on_delete=models.CASCADE, related_name='choices')
     name = models.CharField(max_length=100)
-    price_impact = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # extra cost for this choice
+    price_modifier = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # extra cost for this choice
     is_default = models.BooleanField(default=False) # Auto-selected if not required
 
     created_at = models.DateTimeField(auto_now_add=True)

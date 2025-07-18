@@ -262,5 +262,5 @@ class OTPViews(generics.GenericAPIView):
             return Response({'message':'Invalid OTP code'}, status=status.HTTP_400_BAD_REQUEST)
 
         
-        
+
 

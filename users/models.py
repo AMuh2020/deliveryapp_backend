@@ -150,3 +150,22 @@ class OTP(models.Model):
     time_verified = models.CharField()
     time_to_expiry = models.DateTimeField() # and 5 minutes to current server time and save
     created_at = models.DateTimeField(auto_now_add=True)
+
+# Driver registration request model
+# this is used to manage driver registration requests
+# currently 4 stages, phone number and passowrd (account creation),
+# OTP verification
+# then personal details, name age DOB,
+# Then KYC document upload, type license, passport etc.
+# Then finally admin approval or rejection
+class DriverRegistrationRequest(models.Model):
+    phone_number = models.CharField(max_length=15, unique=True)
+    is_verified = models.BooleanField(default=False)  # Whether the phone number is verified
+    personal_details = models.JSONField(null=True, blank=True)  # Store personal details like name, age, DOB
+    kyc_document = models.ImageField(upload_to='kyc_documents/', null=True, blank=True)  # KYC document upload
+    status = models.CharField(max_length=20, choices=[('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected')], default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Driver Registration Request for {self.user.username} - Status: {self.status}"

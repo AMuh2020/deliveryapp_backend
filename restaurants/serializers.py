@@ -17,17 +17,6 @@ class RestaurantSerializer(serializers.ModelSerializer):
     #     representation['restaurant_address'] = serialized_address
     #     return representation
 
-class MenuCategorySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = MenuCategory
-        fields = '__all__'  # Or list specific fields you want to include
-
-class MenuItemSerializer(serializers.ModelSerializer):
-    category = MenuCategorySerializer(read_only=True)
-
-    class Meta:
-        model = MenuItem
-        fields = '__all__'  # Or list specific fields you want to include
 class OptionChoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = OptionChoice
@@ -35,8 +24,28 @@ class OptionChoiceSerializer(serializers.ModelSerializer):
 
 class MenuItemOptionSerializer(serializers.ModelSerializer):
     choices = OptionChoiceSerializer(many=True, read_only=True)
-
     class Meta:
         model = MenuItemOption
         fields = '__all__'  # Or list specific fields you want to include
 
+class MenuCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MenuCategory
+        fields = '__all__'  # Or list specific fields you want to include
+
+class MenuItemSerializer(serializers.ModelSerializer):
+    category = MenuCategorySerializer(read_only=True)
+    category_id = serializers.PrimaryKeyRelatedField(
+        queryset=MenuCategory.objects.all(), 
+        source='category', 
+        write_only=True,
+        required=False
+    )
+    options = MenuItemOptionSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = MenuItem
+        fields = '__all__'  # Or list specific fields you want to include
+        extra_kwargs = {
+            'restaurant': {'required': False}  # Make restaurant optional this is because the restaurant is set in the view at save time
+        }
