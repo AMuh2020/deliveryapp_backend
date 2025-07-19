@@ -248,3 +248,9 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
     
 
+@api_view(['GET'])
+def cuisines_list(request):
+    """Get all available cuisines"""
+    cuisines = Cuisine.objects.all()
+    serializer = CuisineSerializer(cuisines, many=True)
+    return Response(serializer.data)

@@ -24,7 +24,7 @@ class Cuisine(models.Model):
 class Restaurant(models.Model):
     name = models.CharField(max_length=255) # Specific name
     restaurant_address = models.ForeignKey('locations.Address', on_delete=models.SET_NULL, related_name='restaurants', null=True) # ForeignKey to Address model
-    cuisines = models.ManyToManyField(Cuisine, related_name='restaurants') # Many-to-many relationship with Cuisine
+    cuisines = models.ManyToManyField(Cuisine, related_name='restaurants', blank=True) # Many-to-many relationship with Cuisine
     phone_number = models.CharField(max_length=15)
     email = models.EmailField()
     logo = models.ImageField(upload_to='restaurant_logos/', null=True, blank=True) # Logo image
@@ -117,27 +117,5 @@ class OptionChoice(models.Model): # e.g., "Small", "Medium", "Large" for "Size";
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.option.name}: {self.name} (+{self.price_impact})"
+        return f"{self.option.name}: {self.name} (+{self.price_modifier})"
 
-class RestaurantReview(models.Model):
-    RATING_VALUES = [(i, str(i)) for i in range(1, 6)] # 1-5 scale
-    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='reviews')
-    customer = models.ForeignKey('users.CustomerProfile', on_delete=models.CASCADE, related_name='restaurant_reviews')
-    order = models.ForeignKey('orders.Order', on_delete=models.CASCADE, related_name='reviews') # Optional link to order
-    driver = models.ForeignKey('users.DriverProfile', on_delete=models.CASCADE, related_name='reviews') # Optional link to driver
-    restaurant_rating = models.PositiveSmallIntegerField(
-        choices=RATING_VALUES, default=3
-    ) # 1-5 scale
-    driver_rating = models.PositiveSmallIntegerField(
-        choices=RATING_VALUES, default=3
-    ) # 1-5 scale for driver
-    comment = models.TextField(blank=True, null=True) # Optional review text for restaurant
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        # unique_together = ('restaurant', 'user') # A user can only review a restaurant once
-        ordering = ['-created_at']
-
-    def __str__(self):
-        return f"{self.user.username} - {self.restaurant.name} ({self.restaurant_rating}) {self.driver.user.username} ({self.driver_rating})"
