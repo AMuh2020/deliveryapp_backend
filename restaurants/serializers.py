@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Restaurant, MenuItem, MenuCategory, MenuItemOption, OptionChoice
+from .models import Restaurant, MenuItem, MenuCategory, MenuItemOption, OptionChoice, Cuisine
 from locations.serializers import AddressSerializer
 
 class RestaurantSerializer(serializers.ModelSerializer):
@@ -8,14 +8,6 @@ class RestaurantSerializer(serializers.ModelSerializer):
         model = Restaurant
         fields = '__all__'  # Or list specific fields you want to include
     
-    # def to_representation(self, instance):
-    #     representation = super().to_representation(instance)
-    #     print(f"Instance restaurant_address: {instance.restaurant_address}")
-    #     serialized_address = AddressSerializer(instance.restaurant_address).data
-    #     print(f"Serialized address: {serialized_address}")
-    #     # Add any custom representation logic here if needed
-    #     representation['restaurant_address'] = serialized_address
-    #     return representation
 
 class OptionChoiceSerializer(serializers.ModelSerializer):
     class Meta:
@@ -49,3 +41,9 @@ class MenuItemSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'restaurant': {'required': False}  # Make restaurant optional this is because the restaurant is set in the view at save time
         }
+
+class CuisineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Cuisine
+        fields = '__all__'  # Or list specific fields you want to include
+        

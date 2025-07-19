@@ -1,6 +1,6 @@
 from rest_framework import viewsets, generics, status
-from .models import Restaurant, MenuCategory, MenuItem, MenuItemOption, OptionChoice
-from .serializers import RestaurantSerializer, MenuCategorySerializer, MenuItemSerializer, MenuItemOptionSerializer, OptionChoiceSerializer
+from .models import Restaurant, MenuCategory, MenuItem, MenuItemOption, OptionChoice, Cuisine
+from .serializers import RestaurantSerializer, MenuCategorySerializer, MenuItemSerializer, MenuItemOptionSerializer, OptionChoiceSerializer, CuisineSerializer
 from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -9,66 +9,186 @@ from orders.models import Order
 from users.models import RestaurantStaffProfile
 from django.forms.models import model_to_dict
 from orders.services import assign_order_to_driver_service
+from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
     serializer_class = RestaurantSerializer
     permission_classes = [IsAuthenticated]
 
-    def list(self, request, *args, **kwargs):
-        data = super().list(request, *args, **kwargs)
-        print(f"Request user: {request.user}")
-        print(f"List of restaurants: {data.data}")
-        return data
+    # def list(self, request, *args, **kwargs):
+    #     data = super().list(request, *args, **kwargs)
+    #     print(f"Request user: {request.user}")
+    #     print(f"List of restaurants: {data.data}")
+    #     return data
+    
+    def destroy(self, request, *args, **kwargs):
+        """Disable restaurant deletion"""
+        return Response(
+            {"detail": "Restaurants cannot be deleted"}, 
+            status=status.HTTP_405_METHOD_NOT_ALLOWED
+        )
 
-    @action(detail=True, methods=['get', 'post'], url_path='menu')
+    @action(detail=True, methods=['get'], url_path='menu')
     def menu(self, request, pk=None):
-        try:
-            restaurant = self.get_object()
-        except Exception as e:
-            print(f"Error retrieving restaurant: {e}")
-            return Response({'error': 'Restaurant not found'}, status=404)
-        if request.method == 'GET':
-            menu_categories = MenuCategory.objects.filter(restaurant=restaurant)
-            menu_items = MenuItem.objects.filter(restaurant=restaurant).prefetch_related('options__choices')
-            data = {
-                'categories': MenuCategorySerializer(menu_categories, many=True).data,
-                'items': MenuItemSerializer(menu_items, many=True).data
-            }
-            # print(data)
-            return Response(data)
-        elif request.method == 'POST':
-            print(f"DEBUG: Request data for POST: {request.data}")
-            serializer = MenuItemSerializer(data=request.data)
+        """Public menu view for customers - includes all nested data"""
+        restaurant = self.get_object()
+        
+        # Check if user is restaurant staff for this restaurant
+        is_staff = False
+        if request.user.is_authenticated:
+            try:
+                RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+                is_staff = True
+            except RestaurantStaffProfile.DoesNotExist:
+                pass
+        
+        menu_categories = MenuCategory.objects.filter(restaurant=restaurant)
+        
+        # Staff sees all items, customers see only available
+        if is_staff:
+            menu_items = MenuItem.objects.filter(restaurant=restaurant)
+        else:
+            menu_items = MenuItem.objects.filter(restaurant=restaurant, is_available=True)
+        
+        menu_items = menu_items.prefetch_related('options__choices')
+        
+        data = {
+            'categories': MenuCategorySerializer(menu_categories, many=True).data,
+            'items': MenuItemSerializer(menu_items, many=True).data
+        }
+        return Response(data)
+
+    # menu items post endpoint
+    @action(detail=True, methods=['post'], url_path='menu/items', permission_classes=[IsRestaurantStaff])
+    def add_menu_item(self, request, pk=None):
+        restaurant = self.get_object()
+        serializer = MenuItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(restaurant=restaurant)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    # endpoint for managing menu items
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)', permission_classes=[IsRestaurantStaff])
+    def manage_menu_item(self, request, pk=None, menu_item_pk=None):
+        restaurant = self.get_object()
+        if request.method in ['PUT', 'PATCH']:
+            try:
+                item = MenuItem.objects.get(id=menu_item_pk, restaurant=restaurant)
+            except MenuItem.DoesNotExist:
+                return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
+            serializer = MenuItemSerializer(item, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
-            serializer.save(restaurant=restaurant)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            serializer.save()
+            return Response(serializer.data)
+        elif request.method == 'DELETE':
+            try:
+                item = MenuItem.objects.get(id=menu_item_pk, restaurant=restaurant)
+                item.delete()
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            except MenuItem.DoesNotExist:
+                return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
+    
+    # menu item options POST
+    @action(detail=True, methods=['post'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options', permission_classes=[IsRestaurantStaff])
+    def menu_item_options(self, request, pk=None, menu_item_pk=None):
+        try:
+            menu_item = MenuItem.objects.get(id=menu_item_pk)
+        except MenuItem.DoesNotExist:
+            return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = MenuItemOptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(menu_item=menu_item)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+    # endpoint for menu item option management
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)', permission_classes=[IsRestaurantStaff])
+    def menu_item_option(self, request, pk=None, menu_item_pk=None, option_pk=None):
+        try:
+            option = MenuItemOption.objects.get(id=option_pk)
+        except MenuItemOption.DoesNotExist:
+            return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
+        if request.method in ['PUT', 'PATCH']:
+            
+            serializer = MenuItemOptionSerializer(option, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            return Response(serializer.data)
+        elif request.method == 'DELETE':
+            option.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # endpoint for option choice choice post
+    @action(detail=True, methods=['post'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices', permission_classes=[IsRestaurantStaff])
+    def option_choices(self, request, pk=None, menu_item_pk=None, option_pk=None):
+        try:
+            option = MenuItemOption.objects.get(id=option_pk)
+        except MenuItemOption.DoesNotExist:
+            return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = OptionChoiceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(option=option)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    # endpoint for option choice management
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices/(?P<choice_pk>\d+)')
+    def option_choice(self, request, pk=None, menu_item_pk=None, option_pk=None, choice_pk=None):
+        try:
+            choice = OptionChoice.objects.get(id=choice_pk)
+        except OptionChoice.DoesNotExist:
+            return Response({'error': 'Choice not found'}, status=status.HTTP_404_NOT_FOUND)
+        if request.method in ['PUT', 'PATCH']:
+            serializer = OptionChoiceSerializer(choice, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            return Response(serializer.data)
+        elif request.method == 'DELETE':
+            choice.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # endpoint for categories management
+    @action(detail=True, methods=['post'], url_path='categories', permission_classes=[IsRestaurantStaff])
+    def categories(self, request, pk=None):
+        restaurant = self.get_object()
+        serializer = MenuCategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(restaurant=restaurant)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'categories/(?P<cat_id>\d+)', permission_classes=[IsRestaurantStaff])
+    def category(self, request, pk=None, cat_id=None):
+        restaurant = self.get_object()
+        try:
+            category = MenuCategory.objects.get(id=cat_id, restaurant=restaurant)
+        except MenuCategory.DoesNotExist:
+            return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.method in ['PUT', 'PATCH']:
+            serializer = MenuCategorySerializer(category, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            return Response(serializer.data)
+        elif request.method == 'DELETE':
+            category.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
     
     # see all orders for a restaurant
-    @action(detail=True, methods=['get'], url_path='orders')
+    @action(detail=True, methods=['get'], url_path='orders', permission_classes=[IsRestaurantStaff])
     def orders(self, request, pk=None):
         print("Entering orders action")
         print(f"Request user: {request.user}")
-        # ensure only staff of the restaurant access this
-        try:
-            RestaurantStaffProfile.objects.get(user=request.user,restaurant=pk)
-        except Exception as e:
-            print(f"ERROR {e}")
-            return Response({'error': 'Unauthorized'},status=status.HTTP_401_UNAUTHORIZED)
         restaurant = self.get_object()
-        print(f"Restaurant: {restaurant}")
-        if not restaurant:
-            return Response({'error': 'Restaurant not found'}, status=404)
-        
         # Assuming you have an Order model related to Restaurant
         orders = Order.objects.filter(restaurant=restaurant)
         serializer = OrderDetailSerializer(orders, many=True, context={'request': request})
         # print(f"Orders for restaurant {restaurant.name}: {serializer.data}")
         return Response(serializer.data)
     
-    @action(detail=True, methods=['get', 'put', 'patch', 'delete'], url_path=r'orders/(?P<order_pk>\d+)')
+    @action(detail=True, methods=['get', 'put', 'patch', 'delete'], url_path=r'orders/(?P<order_pk>\d+)', permission_classes=[IsRestaurantStaff])
     def order_detail(self, request, pk=None, order_pk=None):
-        # pk is restaurant_id, order_pk is the order_id
         restaurant = self.get_object() # This gets the Restaurant instance for the given pk
         print(f"DEBUG: Processing request for Restaurant ID: {restaurant.id}")
         
@@ -77,9 +197,6 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             order = Order.objects.get(pk=order_pk, restaurant=restaurant)
         except Order.DoesNotExist:
             return Response({"detail": "Order not found for this restaurant."}, status=status.HTTP_404_NOT_FOUND)
-        
-        # print("DEBUG: Request method:", request.method)
-        # print("DEBUG: Request data:", request.data)
 
         if request.method == 'GET':
             serializer = OrderDetailSerializer(order, context={'request': request})
@@ -130,160 +247,4 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             order.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
     
-    # endpoint to manage menu items
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu/(?P<menu_item_pk>\d+)')
-    def menu_items(self, request, pk=None, menu_item_pk=None):
-        # print(f"Request data: {request.data}")
-        restaurant = self.get_object()
-        # print(f"Restaurant: {restaurant}")
-        if request.method == 'GET':
-            menu_items = MenuItem.objects.filter(restaurant=restaurant)
-            serializer = MenuItemSerializer(menu_items, many=True)
-            return Response(serializer.data)
-        elif request.method == 'POST':
-            # THIS IS ACTUALLY NOT NEEDED AS WE HAVE THE menu ACTION ABOVE
-            serializer = MenuItemSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-            serializer.save(restaurant=restaurant)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        elif request.method in ['PUT', 'PATCH']:
-            try:
-                item = MenuItem.objects.get(id=menu_item_pk, restaurant=restaurant)
-            except MenuItem.DoesNotExist:
-                return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
-            serializer = MenuItemSerializer(item, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            return Response(serializer.data)
-        elif request.method == 'DELETE':
-            item_id = request.data.get('id')
-            try:
-                item = MenuItem.objects.get(id=item_id, restaurant=restaurant)
-                item.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-            except MenuItem.DoesNotExist:
-                return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
-    
-    # endpoint for categories management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path='categories')
-    def categories(self, request, pk=None):
-        print(request.data)
-        restaurant = self.get_object()
-        print(f"Restaurant: {restaurant}")
-        if request.method == 'GET':
-            categories = MenuCategory.objects.filter(restaurant=restaurant)
-            serializer = MenuCategorySerializer(categories, many=True)
-            return Response(serializer.data)
-        elif request.method == 'POST':
-            serializer = MenuCategorySerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-            serializer.save(restaurant=restaurant)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        elif request.method in ['PUT', 'PATCH']:
-            category_id = request.data.get('id')
-            try:
-                category = MenuCategory.objects.get(id=category_id, restaurant=restaurant)
-            except MenuCategory.DoesNotExist:
-                return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
-            serializer = MenuCategorySerializer(category, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            return Response(serializer.data)
-        elif request.method == 'DELETE':
-            category_id = request.data.get('id')
-            try:
-                category = MenuCategory.objects.get(id=category_id, restaurant=restaurant)
-                category.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-            except MenuCategory.DoesNotExist:
-                return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    # endpoint for menu item options management
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu/(?P<menu_item_pk>\d+)/options')
-    def menu_item_options(self, request, pk=None, menu_item_pk=None):
-        try:
-            menu_item = MenuItem.objects.get(id=menu_item_pk, restaurant=pk)
-        except MenuItem.DoesNotExist:
-            return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
-        if request.method == 'GET':
-            # get all options for the menu item
-            options = MenuItemOption.objects.filter(menu_item=menu_item)
-            serializer = MenuItemOptionSerializer(options, many=True)
-            return Response(serializer.data)
-        elif request.method == 'POST':
-            serializer = MenuItemOptionSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-            serializer.save(menu_item=menu_item)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        elif request.method in ['PUT', 'PATCH']:
-            option_id = request.data.get('id')
-            try:
-                option = MenuItemOption.objects.get(id=option_id, menu_item__restaurant=pk)
-            except MenuItemOption.DoesNotExist:
-                return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
-            serializer = MenuItemOptionSerializer(option, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            return Response(serializer.data)
-        elif request.method == 'DELETE':
-            option_id = request.data.get('id')
-            try:
-                option = MenuItemOption.objects.get(id=option_id, menu_item__restaurant=pk)
-                option.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-            except MenuItemOption.DoesNotExist:
-                return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
-    
-    # endpoint for option choices management 
-    @action(detail=True, methods=['get', 'post', 'put', 'patch', 'delete'], url_path=r'menu/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices')
-    def option_choices(self, request, pk=None, menu_item_pk=None, option_pk=None):
-        if request.method == 'GET':
-            try:
-                option = MenuItemOption.objects.get(id=option_pk, menu_item__id=menu_item_pk, menu_item__restaurant=pk)
-            except MenuItemOption.DoesNotExist:
-                return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
-            choices = OptionChoice.objects.filter(option=option)
-            serializer = OptionChoiceSerializer(choices, many=True)
-            return Response(serializer.data)
-        elif request.method == 'POST':
-            try:
-                option = MenuItemOption.objects.get(id=option_pk, menu_item__id=menu_item_pk, menu_item__restaurant=pk)
-            except MenuItemOption.DoesNotExist:
-                return Response({'error': 'Option not found'}, status=status.HTTP_404_NOT_FOUND)
-            serializer = OptionChoiceSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-            serializer.save(option=option)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-        elif request.method in ['PUT', 'PATCH']:
-            choice_id = request.data.get('id')
-            try:
-                choice = OptionChoice.objects.get(id=choice_id, option__id=option_pk, option__menu_item__id=menu_item_pk, option__menu_item__restaurant=pk)
-            except OptionChoice.DoesNotExist:
-                return Response({'error': 'Choice not found'}, status=status.HTTP_404_NOT_FOUND)
-            serializer = OptionChoiceSerializer(choice, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            return Response(serializer.data)
-        elif request.method == 'DELETE':
-            choice_id = request.data.get('id')
-            try:
-                choice = OptionChoice.objects.get(id=choice_id, option__id=option_pk, option__menu_item__id=menu_item_pk, option__menu_item__restaurant=pk)
-                choice.delete()
-                return Response(status=status.HTTP_204_NO_CONTENT)
-            except OptionChoice.DoesNotExist:
-                return Response({'error': 'Choice not found'}, status=status.HTTP_404_NOT_FOUND)
-
-class MenuItemViewSet(viewsets.ModelViewSet):
-    queryset = MenuItem.objects.all()
-    serializer_class = MenuItemSerializer
-    permission_classes = [IsAuthenticated]
-
-    @action(detail=True, methods=['get'])
-    def options(self, request, pk=None):
-        menu_item = self.get_object()
-        options = MenuItemOption.objects.filter(menu_item=menu_item)
-        serializer = MenuItemOptionSerializer(options, many=True)
-        return Response(serializer.data)
-
-# this will be the view for restaurants to manage orders
-# class RestaurantManagement(generics.GenericAPIView):

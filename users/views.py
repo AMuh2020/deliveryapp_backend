@@ -127,7 +127,12 @@ class SignInWithTokenView(generics.GenericAPIView):
             address_serializer = AddressSerializer(addresses, many=True)
             print(f"Addresses found: {address_serializer.data}")
             data['addresses'] = address_serializer.data
-
+        elif user.user_type == 'restaurant_staff':
+            # get restaurant profile data
+            profile = RestaurantStaffProfile.objects.get(user=user)
+            profile_serializer = RestaurantStaffProfileSerializer(profile)
+            data['staff_details'] = profile_serializer.data
+        
         print(f"fcm_token: {fcm_token}")
         print(f"user fcmtoken: {user.fcm_token}")
         # Update FCM token if provided

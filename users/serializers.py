@@ -47,10 +47,10 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
         return user
 
 class RestaurantStaffProfileSerializer(serializers.ModelSerializer):
-
+    restaurant_name = serializers.CharField(source='restaurant.name', read_only=True)
     class Meta:
         model = RestaurantStaffProfile
-        fields = ['restaurant', 'role']
+        fields = ['restaurant', 'role', 'restaurant_name']
 
 class OTPSerializer(serializers.ModelSerializer):
     class Meta:
