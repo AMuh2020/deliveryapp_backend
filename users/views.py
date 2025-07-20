@@ -219,6 +219,7 @@ class CustomerProfileView(generics.GenericAPIView):
 
 
 # TODO: Driver sign up view
+# TODO: send paystack recipient request and get recipient code
 
 # TODO: Restaurant sign up view
 # class RestaurantSignUpView(generics.GenericAPIView):

@@ -7,6 +7,7 @@ from django.contrib.gis.geos import Point
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 
+
 # Import your DriverProfile and Order models here for type hinting/clarity,
 # but ensure actual imports in sync_to_async functions to avoid circular dependencies
 # if models depend on consumers during app startup.
@@ -143,6 +144,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
         if not self.driver_profile: return
 
         from .models import DriverLocation # Assuming DriverLocation is in users app
+        from users.models import DriverProfile
+        
+        # Refresh driver profile for location updates
+        fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+        self.driver_profile = fresh_profile
+        
         DriverLocation.objects.create(
             driver=self.driver_profile,
               # Assuming no specific order is associated here
@@ -153,21 +160,39 @@ class DriverConsumer(AsyncWebsocketConsumer):
         self.driver_profile.save(update_fields=['last_active'])
 
     @sync_to_async
+    def _get_fresh_driver_profile(self):
+        """Get fresh driver profile from database"""
+        from users.models import DriverProfile
+        try:
+            return DriverProfile.objects.select_related('user').get(user=self.user)
+        except DriverProfile.DoesNotExist:
+            return None
+
+    @sync_to_async
     def _update_driver_status_on_db(self, is_online):
         if not self.driver_profile: return
-
+        from users.models import DriverProfile
+        
+        # Get fresh data from database to avoid stale state
+        fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+        self.driver_profile = fresh_profile  # Update cached version
+        
         self.driver_profile.is_available = is_online
         # if the driver is not online, set state to offline unless they are in a specific state
         # like en_route_pickup or en_route_delivery
         if not is_online:
-            if self.driver_profile.driver_state not in ['on_order_assignment', 'en_route_pickup', 'en_route_driver']:
-                self.driver_profile.driver_state = 'offline'
-                
+            if self.driver_profile.driver_state not in [DriverProfile.DriverState.ON_ORDER_ASSIGNMENT,
+                                                        DriverProfile.DriverState.EN_ROUTE_PICKUP,
+                                                        DriverProfile.DriverState.EN_ROUTE_CUSTOMER]:
+                self.driver_profile.driver_state = DriverProfile.DriverState.OFFLINE
+
         else:
             # If the driver is coming online, set state to available unless they are already in a specific state
             # like en_route_pickup or en_route_delivery
-            if self.driver_profile.driver_state not in ['on_order_assignment', 'en_route_pickup', 'en_route_delivery']:
-                self.driver_profile.driver_state = 'available'
+            if self.driver_profile.driver_state not in [DriverProfile.DriverState.ON_ORDER_ASSIGNMENT,
+                                                         DriverProfile.DriverState.EN_ROUTE_PICKUP,
+                                                         DriverProfile.DriverState.EN_ROUTE_CUSTOMER]:
+                self.driver_profile.driver_state = DriverProfile.DriverState.AVAILABLE
         
         self.driver_profile.last_active = timezone.now()
         self.driver_profile.save(update_fields=['driver_state','is_available', 'last_active'])
@@ -201,7 +226,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
     @sync_to_async
     def _handle_order_acceptance(self, order_id):
         from orders.models import Order, DriverOrderAssignment # Import models here
+        from users.models import DriverProfile
         try:
+            # Refresh driver profile to get latest state
+            fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+            self.driver_profile = fresh_profile
+            
             order = Order.objects.get(id=order_id)
             # Ensure the order is in a state where it can be accepted (e.g., 'PENDING_DRIVER_ASSIGNMENT')
             if order.status in ['accepted']:
@@ -246,7 +276,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
     def _handle_order_denial(self, order_id, reason=None):
         from orders.models import DriverOrderAssignment
         from orders.services import assign_order_to_driver_service
+        from users.models import DriverProfile
         try:
+            # Refresh driver profile to get latest state
+            fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+            self.driver_profile = fresh_profile
+            
             assignment = DriverOrderAssignment.objects.get(
                 driver=self.driver_profile,
                 order_id=order_id
@@ -264,7 +299,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
     @sync_to_async
     def _handle_get_order_status_request(self):
         from orders.models import Order
+        from users.models import DriverProfile
         try:
+            # Refresh driver profile to get latest state
+            fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+            self.driver_profile = fresh_profile
+            
             # get latest order assigned to this driver
             order = Order.objects.filter(driver=self.driver_profile).order_by('-created_at').first()
             if not order:
@@ -295,7 +335,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
     @sync_to_async
     def _handle_order_picked_up_confirmation(self, order_id):
         from orders.models import Order # Import models here
+        from users.models import DriverProfile
         try:
+            # Refresh driver profile to get latest state
+            fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+            self.driver_profile = fresh_profile
+            
             order = Order.objects.get(id=order_id, driver=self.driver_profile)
             order.status = 'on_the_way'  # Set status to picked up
             order.picked_up_at = timezone.now()
@@ -312,7 +357,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
     @sync_to_async
     def _handle_order_delivered_confirmation(self, order_id, code):
         from orders.models import Order # Import models here
+        from users.models import DriverProfile
         try:
+            # Refresh driver profile to get latest state
+            fresh_profile = DriverProfile.objects.select_related('user').get(user=self.user)
+            self.driver_profile = fresh_profile
+            
             order = Order.objects.get(id=order_id, driver=self.driver_profile)
             if order.delivery_confirm_code != code:
                 print(f"Invalid delivery confirmation code {code} for order {order_id} by driver {self.driver_profile.user.username}.")

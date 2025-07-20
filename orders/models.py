@@ -11,6 +11,7 @@ from django.dispatch import receiver
 from .messages import send_push_message
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
+from transactions.services import pay_restaurant, pay_driver
 
 
 class Order(models.Model):
@@ -155,7 +156,18 @@ def status_change_notification(sender, instance, **kwargs):
                     }
                 )
             print(f"DEBUG: WS message sent to driver {instance.driver.user.username} for order {instance.pk} with status {instance.status}")
-        
+    
+        # when order changes to delivered (HOPEFULLY 100% succesful, customer gets their order etc)
+        # restaurant and driver paydays
+        if old_instance and old_instance.status != instance.status and instance.driver and instance.restaurant:
+            if instance.status == 'delivered':
+                # Get fresh instances from database to ensure latest data
+                from users.models import DriverProfile
+                from restaurants.models import Restaurant
+                fresh_driver = DriverProfile.objects.get(id=instance.driver.id)
+                fresh_restaurant = Restaurant.objects.get(id=instance.restaurant.id)
+                pay_driver(instance, fresh_driver, instance.delivery_fee)
+                pay_restaurant(instance, fresh_restaurant, instance.subtotal_amount)
 
 
 
