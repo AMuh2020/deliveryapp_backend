@@ -202,10 +202,8 @@ class DriverOrderAssignment(models.Model):
         ('rejected', 'Rejected'),
         ('pending', 'Pending'),
     )
-    
-    pk = models.CompositePrimaryKey("driver", "order")
-    driver = models.ForeignKey(DriverProfile, on_delete=models.DO_NOTHING, related_name='order_assignments')
-    order = models.ForeignKey(Order, on_delete=models.DO_NOTHING, related_name='driver_assignments')
+    driver = models.ForeignKey(DriverProfile, on_delete=models.CASCADE, related_name='order_assignments')
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='driver_assignments')
     status = models.CharField(max_length=10, default='pending', choices=CHOICES)  # 'accepted', 'rejected', 'pending'
     assigned_at = models.DateTimeField(auto_now_add=True)
     decision_at = models.DateTimeField(null=True, blank=True)  # When the makes their decision
