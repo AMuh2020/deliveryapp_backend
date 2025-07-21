@@ -8,7 +8,27 @@ from restaurants.serializers import RestaurantSerializer
 from .utils import generate_delivery_confirm_code
 from django.utils import timezone
 
+class OrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
+        fields = '__all__'
+    
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        # Add menu item details to the order item representation
+        if instance.menu_item:
+            representation['menu_item'] = {
+                'id': instance.menu_item.id,
+                'name': instance.menu_item.name,
+                'description': instance.menu_item.description,
+                'image': instance.menu_item.image.url if instance.menu_item.image else None,
+                'price': str(instance.menu_item.price)  # Convert Decimal to string for JSON serialization
+            }
+        return representation
+
 class OrderSerializer(serializers.ModelSerializer):
+    items = OrderItemSerializer(many=True, read_only=True)
+    delivery_address = AddressSerializer(read_only=True)
     class Meta:
         model = Order
         fields = '__all__'
@@ -30,11 +50,11 @@ class OrderSerializer(serializers.ModelSerializer):
         # Add delivery address details to the order representation
         request = self.context.get('request', None)
         # print(request)
-        if request:
-            if request.user.user_type == "customer":
-                if instance.delivery_address:
-                    representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
-        
+        # if request and request.user.user_type == "customer":
+        #     print(f"Request user: {request.user}")
+        #     if instance.delivery_address:
+        #         representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
+
         return representation
         
 
@@ -245,7 +265,7 @@ class MenuItemForOrderSerializer(serializers.ModelSerializer):
 # --- 4. Main Nested Layer: OrderItem ---
 # This serializer captures each individual item in an order,
 # including its menu item details and all selected options for that item.
-class OrderItemSerializer(serializers.ModelSerializer):
+class OrderDetailItemSerializer(serializers.ModelSerializer):
     # Nest MenuItemForOrderSerializer to get all details of the menu item
     menu_item = MenuItemForOrderSerializer(read_only=True)
     
@@ -261,7 +281,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 # and for each item, its menu item details and all selected options.
 class OrderDetailSerializer(serializers.ModelSerializer):
     # Nest OrderItemSerializer to get all items in the order
-    items = OrderItemSerializer(many=True, read_only=True)
+    items = OrderDetailItemSerializer(many=True, read_only=True)
     
     # Optionally, include restaurant name
     restaurant_name = serializers.CharField(source='restaurant.name', read_only=True)

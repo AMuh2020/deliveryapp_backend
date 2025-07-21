@@ -16,11 +16,32 @@ class RestaurantViewSet(viewsets.ModelViewSet):
     serializer_class = RestaurantSerializer
     permission_classes = [IsAuthenticated]
 
-    # def list(self, request, *args, **kwargs):
-    #     data = super().list(request, *args, **kwargs)
-    #     print(f"Request user: {request.user}")
-    #     print(f"List of restaurants: {data.data}")
-    #     return data
+    def list(self, request, *args, **kwargs):
+        # Handle search query parameter
+        query = request.query_params.get('query', None)
+        queryset = self.get_queryset()
+        
+        if query:
+            # Search across multiple fields
+            from django.db.models import Q
+            queryset = queryset.filter(
+                Q(name__icontains=query) |
+                Q(description__icontains=query) |
+                Q(cuisines__name__icontains=query)
+            ).distinct()
+            # print(f"Search query: {query}, Results: {queryset.count()}")
+        
+        # TODO: Implement pagination if needed
+        # # Apply pagination to the filtered queryset
+        # page = self.paginate_queryset(queryset)
+        # if page is not None:
+        #     serializer = self.get_serializer(page, many=True)
+        #     return self.get_paginated_response(serializer.data)
+        
+        serializer = self.get_serializer(queryset, many=True)
+        print(f"Request user: {request.user}")
+        print(f"List of restaurants: {len(serializer.data)} results")
+        return Response(serializer.data)
     
     def destroy(self, request, *args, **kwargs):
         """Disable restaurant deletion"""

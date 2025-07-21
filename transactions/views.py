@@ -21,6 +21,7 @@ class TransactionInitView(generics.GenericAPIView):
         print(f"Order ID: {order_id}")
         if not order_id:
             return Response({'error': 'Order ID is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
         try:
             order = Order.objects.get(id=order_id)
             print(f"Order found: {order}")
@@ -28,7 +29,6 @@ class TransactionInitView(generics.GenericAPIView):
             amount = order.total_amount
             customer_profile = CustomerProfile.objects.get(user=user)
             print(f'TOTAL COST: {amount}')
-            psp_reference = uuid6.uuid7()  # Keep as UUID object
 
             transaction = Transaction.objects.create(
                 order=order,
@@ -37,14 +37,13 @@ class TransactionInitView(generics.GenericAPIView):
                 currency='NGN',
                 status=Transaction.TransactionStatus.PENDING,
                 transaction_date=timezone.now(),
-                psp_reference=psp_reference,
+                psp_reference=uuid6.uuid7(),
                 source_content_type=ContentType.objects.get_for_model(CustomerProfile),
-                source_objects_id=customer_profile.id,
+                source_object_id=customer_profile.user.id,
                 destination_content_type=None,
                 destination_object_id=None,
                 notes=f"Transaction initiated at {timezone.now()} for customer {str(customer_profile)} paying for order {str(order)}"
             )
-            transaction.save()
             try:
                 response = requests.post(
                     url='https://api.paystack.co/transaction/initialize',
@@ -56,10 +55,10 @@ class TransactionInitView(generics.GenericAPIView):
                         'amount': int(amount * 100),  # Convert to kobo
                         # 'email': user.email,
                         'email': 'test@example.com',  # Use a test email for now
-                        'reference': str(psp_reference),  # Convert UUID to string for API
-                        'callback_url': f'http://{request.get_host()}/api/transactions/{psp_reference}/success/',
+                        'reference': str(transaction.psp_reference),  # Convert UUID to string for API
+                        'callback_url': f'http://{request.get_host()}/api/transactions/{transaction.psp_reference}/success/',
                         'metadata': {
-                            'cancel_action': f'http://{request.get_host()}/api/transactions/{psp_reference}/cancel/',
+                            'cancel_action': f'http://{request.get_host()}/api/transactions/{transaction.psp_reference}/cancel/',
                         }
                     }
                 )
@@ -72,7 +71,7 @@ class TransactionInitView(generics.GenericAPIView):
                 auth_url = response_data['data']['authorization_url']
                 # access_code = response_data['data']['access_code']
                 # Send the auth URL and reference back to the user
-                return Response({'auth_url': auth_url, 'reference': psp_reference}, status=status.HTTP_201_CREATED)
+                return Response({'auth_url': auth_url, 'reference': transaction.psp_reference}, status=status.HTTP_201_CREATED)
             except Exception as e:
                 return Response({'error': f'An error occurred while communicating with the payment gateway: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         except Order.DoesNotExist:
@@ -125,14 +124,15 @@ class TransactionVerifyView(generics.GenericAPIView):
             if not response_data.get('status'):
                 return Response({'error': 'An error occurred while verifying the transaction'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             if response_data['data']['status'] == 'success':
-                return self._process_successful_payment(reference)
+                
+                return self._process_successful_payment(reference, response_data['data']['id'])
             else:
                 return Response({'error': 'Transaction failed'}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             print('Error verifying transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
-    def _process_successful_payment(self, reference):
+
+    def _process_successful_payment(self, reference, paystack_id):
         """Common logic for processing successful payments"""
         try:
             transaction = Transaction.objects.get(psp_reference=reference)
@@ -142,6 +142,7 @@ class TransactionVerifyView(generics.GenericAPIView):
                 return Response({'message': 'Transaction already processed'}, status=status.HTTP_200_OK)
             
             # Update transaction
+            transaction.psp_transaction_id = paystack_id
             transaction.status = Transaction.TransactionStatus.COMPLETED
             transaction.save()
             
@@ -158,6 +159,50 @@ class TransactionVerifyView(generics.GenericAPIView):
             print(f'Error processing successful payment: {e}')
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+# refund transaction
+class TransactionRefundView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, pk=None):
+        reference = request.data.get('reference')
+        if not reference:
+            return Response({'error': 'Reference is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            transaction = Transaction.objects.get(psp_reference=reference)
+            if transaction.status != Transaction.TransactionStatus.COMPLETED:
+                return Response({'error': 'Only completed transactions can be refunded'}, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Call Paystack refund API
+            response = requests.post(
+                url=f'https://api.paystack.co/refund',
+                headers={
+                    'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
+                    'Content-Type': 'application/json'
+                },
+                json={
+                    'transaction': reference,
+                    'amount': int(transaction.amount * 100)  # Convert to kobo
+                }
+            )
+            response_data = response.json()
+            print('Response from Paystack refund:', response_data)
+            
+            if not response_data.get('status'):
+                return Response({'error': 'An error occurred while processing the refund'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
+            # Update transaction status
+            transaction.status = Transaction.TransactionStatus.REFUNDED
+            transaction.save()
+            
+            return Response({'message': 'Transaction refunded successfully'}, status=status.HTTP_200_OK)
+        
+        except Transaction.DoesNotExist:
+            return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            print(f'Error processing refund: {e}')
+            return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 # webhook to handle transaction updates from Paystack
 class TransactionWebhookView(APIView):
     permission_classes = []  # No auth needed for webhooks
@@ -168,8 +213,9 @@ class TransactionWebhookView(APIView):
         
         # TODO: Verify webhook signature in production
         # if not self._verify_webhook_signature(request):
+        #     print('Invalid webhook signature')
         #     return Response({'error': 'Invalid signature'}, status=400)
-        
+        # TODO: Monitor webhook events
         event = data.get('event')
         if event == 'charge.success':
             reference = data['data']['reference']
@@ -180,6 +226,23 @@ class TransactionWebhookView(APIView):
         else:
             return Response({'error': 'Unsupported event type'}, status=status.HTTP_400_BAD_REQUEST)
     
+    def _verify_webhook_signature(self, request):
+        """Verify the webhook signature from Paystack"""
+        signature = request.headers.get('x-paystack-signature')
+        if not signature:
+            return False
+        
+        # Use your secret key to verify the signature
+        expected_signature = self._generate_signature(request.body)
+        return signature == expected_signature
+    
+    def _generate_signature(self, payload):
+        """Generate the expected signature for the webhook payload"""
+        import hmac
+        import hashlib
+        secret = settings.PAYSTACK_SECRET_KEY.encode('utf-8')
+        return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
     def _handle_successful_payment(self, reference, webhook_data):
         """Handle successful payment from webhook"""
         try:

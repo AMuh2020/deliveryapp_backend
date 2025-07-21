@@ -42,6 +42,7 @@ ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '192.168.68.51', '34.35.28.228', 'www.amalgbewa.com',
                  'amalgbewa.com', '34.35.90.180', '192.168.68.52',
                  '192.168.68.59', '192.168.68.56', '192.168.68.50',
+                 '192.168.68.58','192.168.68.53', '192.168.100.185'
                  ]
 
 DJANGO_SETTINGS_MODULE='delivery_app.settings'
@@ -252,18 +253,18 @@ CHANNEL_LAYERS = {
 }
 
 # PROD Security settings
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SESSION_COOKIE_SECURE = True
-SESSION_COOKIE_HTTPONLY = True
-USE_X_FORWARDED_HOST = True
-# CSRF settings for secure cross-site request forgery protection
-CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
-CSRF_TRUSTED_ORIGINS = [
-    'https://amalgbewa.com',
-    'https://www.amalgbewa.com',
-    # Add other trusted origins if applicable
-    'http://192.168.68.52:3000',  # For local development
-]
+# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# SESSION_COOKIE_SECURE = True
+# SESSION_COOKIE_HTTPONLY = True
+# USE_X_FORWARDED_HOST = True
+# # CSRF settings for secure cross-site request forgery protection
+# CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
+# CSRF_TRUSTED_ORIGINS = [
+#     'https://amalgbewa.com',
+#     'https://www.amalgbewa.com',
+#     # Add other trusted origins if applicable
+#     'http://192.168.68.52:3000',  # For local development
+# ]
 
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000

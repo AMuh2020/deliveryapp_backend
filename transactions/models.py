@@ -98,10 +98,10 @@ class Transaction(models.Model):
         max_length=255, unique=True,
         help_text="Unique reference ID set by server"
     )
-    # payment_processor_id = models.CharField(
-    #     max_length=255, unique=True, null=True,  # Ensure unique PSP IDs
-    #     help_text="Unique transaction ID from the payment gateway."
-    # )
+    psp_transaction_id = models.PositiveBigIntegerField(
+        unique=True, null=True,  # Ensure unique PSP IDs
+        help_text="Unique transaction ID from the payment gateway."
+    )
     payment_method = models.CharField(
         max_length=50, null=True, blank=True,
         help_text="Method used for payment (e.g., 'card', 'bank_transfer', 'wallet')."

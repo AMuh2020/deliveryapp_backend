@@ -308,7 +308,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             # get latest order assigned to this driver
             order = Order.objects.filter(driver=self.driver_profile).order_by('-created_at').first()
             if not order:
-                print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.id}.")
+                print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.user.id}.")
                 return False
             # send the current status of the order to the driver along with order details
             async_to_sync(self.send)(text_data=json.dumps({
@@ -326,7 +326,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             print(f"Order status for {order.id} sent to driver {self.driver_profile.user.username}.")
             return True
         except Order.DoesNotExist:
-            print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.id}.")
+            print(f"No current order found for driver {self.driver_profile.user.username} with ID {self.driver_profile.user.id}.")
             return False
         except Exception as e:
             print(f"Error retrieving order status for driver {self.driver_profile.user.username}: {e}")
