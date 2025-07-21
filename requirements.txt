@@ -17,7 +17,7 @@ Django==5.2.3
 django-cors-headers==4.7.0
 djangorestframework==3.16.0
 firebase-admin==6.9.0
-GDAL==3.11.1
+GDAL==3.6.2
 google-api-core==2.25.1rc0
 google-api-python-client==2.172.0
 google-auth==2.40.3
