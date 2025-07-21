@@ -56,9 +56,9 @@ class TransactionInitView(generics.GenericAPIView):
                         # 'email': user.email,
                         'email': 'test@example.com',  # Use a test email for now
                         'reference': str(transaction.psp_reference),  # Convert UUID to string for API
-                        'callback_url': f'http://{request.get_host()}/api/transactions/{transaction.psp_reference}/success/',
+                        'callback_url': f'https://{request.get_host()}/api/transactions/{transaction.psp_reference}/success/',
                         'metadata': {
-                            'cancel_action': f'http://{request.get_host()}/api/transactions/{transaction.psp_reference}/cancel/',
+                            'cancel_action': f'https://{request.get_host()}/api/transactions/{transaction.psp_reference}/cancel/',
                         }
                     }
                 )
