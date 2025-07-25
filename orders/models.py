@@ -15,20 +15,34 @@ from transactions.services import pay_restaurant, pay_driver
 
 
 class Order(models.Model):
-    STATUS_CHOICES = (
-        ('pending', 'Pending'),
-        ('accepted', 'Restaurant Accepted'),
-        # ('pending_assignment', 'Pending Assignment'),
-        ('assigned', 'Assigned to Driver'),
-        # ('awaiting_payment', 'Awaiting Payment'), # Both driver and restaurant have accepted
-        ('paid', 'Payment Confirmed'), # Customer paid
-        ('preparing', 'Preparing'),
-        ('ready', 'Ready for Pickup'),
-        ('on_the_way', 'On the Way'),
-        ('delivered', 'Delivered'),
-        ('cancelled', 'Cancelled'),
-        ('failed', 'Failed'),
-    )
+    # STATUS_CHOICES = (
+    #     ('pending', 'Pending'),
+    #     ('paid', 'Payment Confirmed'), # Customer paid
+    #     ('accepted', 'Restaurant Accepted'),
+    #     # ('pending_assignment', 'Pending Assignment'),
+    #     ('assigned', 'Assigned to Driver'),
+    #     # ('awaiting_payment', 'Awaiting Payment'), # Both driver and restaurant have accepted
+    #     ('preparing', 'Preparing'),
+    #     ('ready', 'Ready for Pickup'),
+    #     ('on_the_way', 'On the Way'),
+    #     ('delivered', 'Delivered'),
+    #     ('cancelled', 'Cancelled'),
+    #     ('failed', 'Failed'),
+    # )
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending Payment'
+        PAID = 'PAID', 'Paid'
+        ACCEPTED = 'ACCEPTED', 'Accepted by Restaurant'
+        ASSIGNED = 'ASSIGNED', 'Driver Assigned'
+        PREPARING = 'PREPARING', 'Preparing'
+        READY = 'READY', 'Ready for Pickup'
+        ON_THE_WAY = 'ON_THE_WAY', 'On the Way'
+        DELIVERED = 'DELIVERED', 'Delivered'
+        CANCELLED_BY_CUSTOMER = 'CANCELLED_BY_CUSTOMER', 'Cancelled by Customer'
+        CANCELLED_BY_RESTAURANT = 'CANCELLED_BY_RESTAURANT', 'Cancelled by Restaurant'
+        CANCELLED_BY_DRIVER = 'CANCELLED_BY_DRIVER', 'Cancelled by Driver'
+        CANCELLED_BY_SYSTEM = 'CANCELLED_BY_SYSTEM', 'Cancelled by System'
+    
     PAYMENT_STATUS_CHOICES = (
         ('pending', 'Pending'),
         ('paid', 'Paid'),
@@ -51,15 +65,16 @@ class Order(models.Model):
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING)
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
     estimated_delivery_time = models.DateTimeField(null=True, blank=True)
     actual_delivery_time = models.DateTimeField(null=True, blank=True)
-    proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
+    # proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
     delivery_confirm_code = models.CharField(max_length=4, null=True, blank=True)  # Code for driver to confirm delivery
     # status timestamps
+    paid_at = models.DateTimeField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     assigned_at = models.DateTimeField(null=True, blank=True)
     preparing_at = models.DateTimeField(null=True, blank=True)
@@ -79,14 +94,43 @@ class Order(models.Model):
 # It checks if the status has changed and sends a notification if it has
 @receiver(pre_save, sender=Order)
 def status_change_notification(sender, instance, **kwargs):
+    # Check if the instance already exists (i.e., it's being updated)
     if instance.pk:
+        # Fetch the old instance from the database
+        # This is necessary to compare the old status with the new one
         try:
             old_instance = sender.objects.get(pk=instance.pk)
         except sender.DoesNotExist:
             old_instance = None # This is a new instance
 
-        
+        # timestamp setting
         if old_instance and old_instance.status != instance.status:
+            # here is where automatically set timestamps
+            if instance.status == Order.Status.PAID:
+                instance.paid_at = timezone.now()
+            elif instance.status == Order.Status.ACCEPTED:
+                instance.accepted_at = timezone.now()
+            elif instance.status == Order.Status.ASSIGNED:
+                instance.assigned_at = timezone.now()
+            elif instance.status == Order.Status.PREPARING:
+                instance.preparing_at = timezone.now()
+            elif instance.status == Order.Status.READY:
+                instance.ready_at = timezone.now()
+            elif instance.status == Order.Status.ON_THE_WAY:
+                instance.picked_up_at = timezone.now()
+            elif instance.status == Order.Status.DELIVERED:
+                instance.delivered_at = timezone.now()
+            elif instance.status in [Order.Status.CANCELLED_BY_CUSTOMER,
+                                     Order.Status.CANCELLED_BY_RESTAURANT,
+                                     Order.Status.CANCELLED_BY_DRIVER,
+                                     Order.Status.CANCELLED_BY_SYSTEM]:
+                instance.cancelled_at = timezone.now()
+
+
+            # --- Notify Customer and Restaurant Staff ---
+            # This is where we handle the logic for sending notifications
+            # when the order status changes.
+            
             # --- Notify Customer via FCM ---
             customer_message = {
                 'title': 'Order Status Update',
@@ -100,7 +144,7 @@ def status_change_notification(sender, instance, **kwargs):
             # notify ALL restaurant staff via FCM
             if instance.restaurant:
                 restaurant_staff_fcm_tokens = []
-                restaurant_staffs = RestaurantStaffProfile.objects.filter(restaurant=instance.restaurant)
+                restaurant_staffs = RestaurantStaffProfile.objects.select_related('user').filter(restaurant=instance.restaurant)
                 for staff in restaurant_staffs:
                     # Only send to staff with a valid FCM token
                     if staff.user and staff.user.fcm_token:
@@ -127,47 +171,52 @@ def status_change_notification(sender, instance, **kwargs):
             #     send_push_message(driver_message, instance.driver.user.fcm_token)
 
             # if instance is ready, different method
-            if instance.status == 'ready':
+            if instance.status == Order.Status.READY:
                 # Notify driver via WebSocket
                 channel_layer = get_channel_layer()
                 async_to_sync(channel_layer.group_send)(
                     f"driver_{instance.driver.user.id}",
                     {
                         "type": "order_ready_for_pickup",
-                        "order_details": {
-                            "order_id": str(instance.pk),
-                            "restaurant_name": instance.restaurant.name if instance.restaurant else 'N/A',
-                            "pickup_address": instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
-                            "delivery_address": instance.delivery_address.street_address if instance.delivery_address else 'N/A',
-                            "delivery_fee": str(instance.delivery_fee),
-                            "customer_name": instance.customer.user.get_full_name() or instance.customer.user.username,
+                        "messageType": "ORDER_READY_FOR_PICKUP",
+                        "payload": {
+                            "orderId": str(instance.pk),
+                            "restaurantName": instance.restaurant.name if instance.restaurant else 'N/A',
+                            "pickupAddress": instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
+                            "deliveryAddress": instance.delivery_address.street_address if instance.delivery_address else 'N/A',
+                            "deliveryFee": str(instance.delivery_fee),
+                            "customerName": instance.customer.user.get_full_name() or instance.customer.user.username,
                         }
                     }
                 )
-            else:
-                channel_layer = get_channel_layer()
-                async_to_sync(channel_layer.group_send)(
-                    f"driver_{instance.driver.user.id}",
-                    {
-                        "type": "order_status_update",
-                        "order_id": str(instance.pk),
-                        "status": str(instance.status),
-                        "driver_id": instance.driver.user.id,
-                    }
-                )
+            # else:
+            #     # Update the general order_status_update message
+            #     channel_layer = get_channel_layer()
+            #     async_to_sync(channel_layer.group_send)(
+            #         f"driver_{instance.driver.user.id}",
+            #         {
+            #             "type": "order_status_update",
+            #             "messageType": "ORDER_STATUS_UPDATE", 
+            #             "payload": {
+            #                 "orderId": str(instance.pk),
+            #                 "status": str(instance.status),
+            #                 "driverId": str(instance.driver.user.id),
+            #             }
+            #         }
+            #     )
             print(f"DEBUG: WS message sent to driver {instance.driver.user.username} for order {instance.pk} with status {instance.status}")
     
         # when order changes to delivered (HOPEFULLY 100% succesful, customer gets their order etc)
         # restaurant and driver paydays
         if old_instance and old_instance.status != instance.status and instance.driver and instance.restaurant:
-            if instance.status == 'delivered':
+            if instance.status == Order.Status.DELIVERED:
                 # Get fresh instances from database to ensure latest data
                 from users.models import DriverProfile
                 from restaurants.models import Restaurant
-                fresh_driver = DriverProfile.objects.get(id=instance.driver.id)
-                fresh_restaurant = Restaurant.objects.get(id=instance.restaurant.id)
-                pay_driver(instance, fresh_driver, instance.delivery_fee)
-                pay_restaurant(instance, fresh_restaurant, instance.subtotal_amount)
+                driver = DriverProfile.objects.get(user=instance.driver.user)
+                restaurant = Restaurant.objects.get(id=instance.restaurant.id)
+                pay_driver(instance, driver, instance.delivery_fee)
+                pay_restaurant(instance, restaurant, instance.subtotal_amount)
 
 
 
@@ -197,13 +246,12 @@ class OrderItemChoices(models.Model):
 
 # helps keep track of which drivers were sent assignment requests for a specific order
 class DriverOrderAssignment(models.Model):
-    CHOICES = (
-        ('accepted', 'Accepted'),
-        ('rejected', 'Rejected'),
-        ('pending', 'Pending'),
-    )
+    class DriverOrderStatus(models.TextChoices):
+        PENDING = 'PENDING', 'Driver response pending' # driver has been assigned
+        ACCEPTED = 'ACCEPTED', 'Driver accepted order'
+        REJECTED = 'REJECTED', 'Driver rejected order'
     driver = models.ForeignKey(DriverProfile, on_delete=models.CASCADE, related_name='order_assignments')
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='driver_assignments')
-    status = models.CharField(max_length=10, default='pending', choices=CHOICES)  # 'accepted', 'rejected', 'pending'
+    status = models.CharField(max_length=10, default=DriverOrderStatus.PENDING, choices=DriverOrderStatus.choices)  # 'accepted', 'rejected', 'pending'
     assigned_at = models.DateTimeField(auto_now_add=True)
     decision_at = models.DateTimeField(null=True, blank=True)  # When the makes their decision

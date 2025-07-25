@@ -25,7 +25,7 @@ def  assign_order_to_driver_service(order_id):
     try:
         order = Order.objects.get(id=order_id)
 
-        if order.status != 'accepted':
+        if order.status != Order.Status.ACCEPTED:
             print(f"Order {order_id} is not in accepted status.")
             return False # Or raise an exception
 
@@ -39,7 +39,7 @@ def  assign_order_to_driver_service(order_id):
         threshold_time = timezone.now() - timezone.timedelta(minutes=10) # e.g., active in last 10 mins
         eligible_drivers = DriverProfile.objects.filter(
             is_available=True,
-            driver_state='available',
+            driver_status=DriverProfile.DriverStatus.AVAILABLE,
             # last_active__gte=threshold_time
         )
         # ).exclude(drivers_who_rejected).order_by('?')
@@ -52,6 +52,14 @@ def  assign_order_to_driver_service(order_id):
         # In a real app, you'd have a more sophisticated assignment algorithm (e.g., closest, lowest workload).
         selected_driver = eligible_drivers.first()
         print(f'Driver {selected_driver.user} being sent request to deliver order: {order_id}.')
+        
+        # create DriverOrderAssignment
+        DriverOrderAssignment.objects.create(
+            driver=selected_driver,
+            order=order,
+            status=DriverOrderAssignment.DriverOrderStatus.PENDING,
+            assigned_at=timezone.now()
+        )
 
         # send the request to the driver
         channel_layer = get_channel_layer()
@@ -62,14 +70,23 @@ def  assign_order_to_driver_service(order_id):
             async_to_sync(channel_layer.group_send)(
                 driver_group_name,
                 {
-                    "type":"order_assign_request",
-                    "order_details":{
-                        "order_id": str(order_id),
-                        "restaurant_name": order.restaurant.name if order.restaurant else 'N/A',
-                        "pickup_address": order.restaurant.restaurant_address.street_address if order.restaurant and order.restaurant.restaurant_address else 'N/A',
-                        "delivery_address": order.delivery_address.street_address if order.delivery_address else 'N/A',
-                        "delivery_fee": str(order.delivery_fee),
-                        "customer_name": order.customer.user.get_full_name() or order.customer.user.username,
+                    "type": "order_assignment_request",
+                    "payload": {
+                        "orderId": str(order_id),
+                        "customerAddress": order.delivery_address.street_address if order.delivery_address else 'N/A',
+                        "restaurantAddress": order.restaurant.restaurant_address.street_address if order.restaurant and order.restaurant.restaurant_address else 'N/A',
+                        "pickupTimeEstimate": "10 min",  # You can calculate this based on distance
+                        "deliveryTimeEstimate": "25 min",  # You can calculate this based on distance
+                        "payout": float(order.delivery_fee),
+                        "orderDetails": {
+                            "orderId": str(order_id),
+                            "restaurantName": order.restaurant.name if order.restaurant else 'N/A',
+                            "customerName": order.customer.user.get_full_name() or order.customer.user.username,
+                            "items": [{"name": item.product_name, "quantity": item.quantity} for item in order.items.all()],
+                            "totalAmount": str(order.total_amount),
+                            "deliveryFee": str(order.delivery_fee),
+                            "specialInstructions": order.special_instructions or ''
+                        }
                     }
                 }
             )

@@ -100,8 +100,11 @@ class TransactionCancelView(generics.GenericAPIView):
 class TransactionVerifyView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = TransactionSerializer
-    def verify_transaction(self, request):
-        reference = request.data.get('reference')
+
+    def post(self, request, reference=None):
+        """ Verify the transaction with Paystack and update the order status """
+        # reference = request.data.get('reference')
+        print(f"Verifying transaction with reference: {reference}")
         try:
             transaction = Transaction.objects.get(psp_reference=reference)
         except Transaction.DoesNotExist:
@@ -135,8 +138,8 @@ class TransactionVerifyView(generics.GenericAPIView):
     def _process_successful_payment(self, reference, paystack_id):
         """Common logic for processing successful payments"""
         try:
-            transaction = Transaction.objects.get(psp_reference=reference)
-            
+            transaction = Transaction.objects.select_related('order').get(psp_reference=reference)
+
             # Prevent duplicate processing
             if transaction.status == Transaction.TransactionStatus.COMPLETED:
                 return Response({'message': 'Transaction already processed'}, status=status.HTTP_200_OK)
@@ -145,11 +148,13 @@ class TransactionVerifyView(generics.GenericAPIView):
             transaction.psp_transaction_id = paystack_id
             transaction.status = Transaction.TransactionStatus.COMPLETED
             transaction.save()
+            print(f"Transaction {transaction.id} marked as completed.")
             
             # Update order with fresh data from database
             order = Order.objects.get(id=transaction.order.id)
-            order.status = 'paid'
+            order.status = Order.Status.PAID
             order.save(update_fields=['status'])
+            print(f"Order {order.id} status updated to 'PAID'.")
             
             return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)
             

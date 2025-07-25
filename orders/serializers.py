@@ -185,9 +185,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            'restaurant', 'delivery_address', 
-            'special_instructions', 
-            'proof_of_delivery_image', 'items','delivery_confirm_code'
+            'restaurant', 'delivery_address',
+            'special_instructions', 'items', 'delivery_confirm_code'
         ]
 
     def create(self, validated_data):
@@ -290,26 +289,26 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         model = Order
         fields = [
             'id', 'restaurant_name',
-            'total_amount', 'status', 'order_date', 'created_at', 'updated_at','accepted_at',
+            'total_amount', 'status', 'order_date', 'created_at', 'updated_at','paid_at','accepted_at',
             'assigned_at', 'ready_at', 'delivered_at', 'cancelled_at',
             'items' # This will contain the full nested structure
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
-    
+        read_only_fields = ['id', 'created_at', 'updated_at', 'paid_at','accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
+
     # when saving depending on the previous order status we update the corresponding timestamps
-    def update(self, instance, validated_data):
-        print(f"Updating order {instance.id} with data: {validated_data}")
-        previous_status = instance.status
-        instance = super().update(instance, validated_data)
-        print(f"Previous status: {previous_status}, New status: {instance.status}")
-        if previous_status != instance.status:
-            if instance.status == 'accepted':
-                instance.accepted_at = timezone.now()
-            elif instance.status == 'preparing':
-                instance.preparing_at = timezone.now()
-            elif instance.status == 'ready':
-                instance.ready_at = timezone.now()
-            elif instance.status == 'cancelled':
-                instance.cancelled_at = timezone.now()
-        instance.save()
-        return instance
+    # def update(self, instance, validated_data):
+    #     print(f"Updating order {instance.id} with data: {validated_data}")
+    #     previous_status = instance.status
+    #     instance = super().update(instance, validated_data)
+    #     print(f"Previous status: {previous_status}, New status: {instance.status}")
+    #     if previous_status != instance.status:
+    #         if instance.status == 'accepted':
+    #             instance.accepted_at = timezone.now()
+    #         elif instance.status == 'preparing':
+    #             instance.preparing_at = timezone.now()
+    #         elif instance.status == 'ready':
+    #             instance.ready_at = timezone.now()
+    #         elif instance.status == 'cancelled':
+    #             instance.cancelled_at = timezone.now()
+    #     instance.save()
+    #     return instance

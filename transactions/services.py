@@ -5,7 +5,15 @@ import requests
 from django.conf import settings
 from django.utils import timezone
 # paying restaurant
-def pay_restaurant(order,restaurant, amount):
+def pay_restaurant(order, restaurant, amount):
+    """
+    Function to handle the logic of paying the restaurant for an order.
+    This function will be synchronous as it interacts directly with the ORM.
+    """
+    if not restaurant.paystack_recipient_code:
+        print(f"Restaurant {restaurant.name} does not have a Paystack recipient code.")
+        return False
+    
     # TODO: logic here to take out paystack fees https://paystack.com/pricing
     if amount <= 5000:
         amount -= 10
@@ -57,6 +65,15 @@ def pay_restaurant(order,restaurant, amount):
     return True
 
 def pay_driver(order, driver, amount):
+    """
+    Service function to handle the logic of paying a driver for an order.
+    This function will be synchronous as it interacts directly with the ORM.
+    """
+
+    if not driver.paystack_recipient_code:
+        print(f"Driver {driver.user.username} does not have a Paystack recipient code.")
+        return False
+
     # TODO: should we take out paystack fees here too?
     # drivers arent paid a lot...
     if amount <= 5000:
