@@ -220,9 +220,21 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         delivery_fee = 500  # Placeholder for delivery fee calculation
         order.delivery_fee = delivery_fee
 
+        paystack_fee = 0.00  # Placeholder for service fee calculation
         # TODO: Handle service fee after payment gateway setup
-        service_fee = 10.00  # Placeholder for service fee calculation
+        if subtotal_amount > 2500:
+            paystack_fee += 100
+
+        if subtotal_amount * 0.0015 > 2000:
+            paystack_fee = 2000
+        else:
+            paystack_fee += subtotal_amount * 0.0015
+        # TODO: save paystack fee to the order
+        service_fee = paystack_fee + 100
         order.service_fee = service_fee
+
+        # service_fee = 10.00  # Placeholder for service fee calculation
+        # order.service_fee = service_fee
 
         # Calculate total amount
         order.total_amount = subtotal_amount + delivery_fee + service_fee

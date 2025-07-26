@@ -6,5 +6,5 @@ from .customer_consumer import CustomerConsumer
 
 websocket_urlpatterns = [
     re_path(r'^ws/driver/$', DriverConsumer.as_asgi()),
-    re_path(r'^ws/customer/$', CustomerConsumer.as_asgi()),
+    re_path(r'^ws/customer/(?P<order_id>\d+)/$', CustomerConsumer.as_asgi()),
 ]

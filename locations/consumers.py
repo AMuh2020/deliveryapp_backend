@@ -223,12 +223,16 @@ class DriverConsumer(AsyncWebsocketConsumer):
         2. Send location update to the customer's WebSocket group
         """
         customer_id = await self._get_customer_tracking_driver()
+        print(f"Customer ID for tracking: {customer_id}")
+        # order
+        
         
         if customer_id:
             location_payload = {
+                # 'orderId': str(),  # Include order ID for context
                 'driverId': str(self.user.id),
-                'latitude': latitude,
-                'longitude': longitude,
+                'latitude': str(latitude),
+                'longitude': str(longitude),
                 'timestamp': timezone.now().isoformat()
             }
             
@@ -237,23 +241,26 @@ class DriverConsumer(AsyncWebsocketConsumer):
             await self.channel_layer.group_send(
                 customer_group,
                 {
-                    'type': 'live_driver_location_update',
+                    'type': 'live_driver_location_update',  # Custom type for location updates
                     'payload': location_payload
                 }
             )
+            print(f"Broadcasted location update to customer group {customer_group}: {location_payload}")
 
     @sync_to_async
     def _get_customer_tracking_driver(self):
-        """Get the customer with active order for this driver (only one customer per order)"""
+        """
+        Get the customer with active order for this driver (only one customer per order)
+        """
         from orders.models import Order
         
         try:
             # Get the active order for this driver (should only be one)
             active_order = Order.objects.filter(
                 driver=self.driver_profile,
-                status__in=['assigned', 'preparing', 'ready', 'on_the_way']
-            ).select_related('customer__user').first()
-            
+                status__in=[Order.Status.ON_THE_WAY]
+            ).select_related('customer__user').order_by('created_at').first()
+
             if active_order:
                 return active_order.customer.user.id
             return None
