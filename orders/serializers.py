@@ -27,8 +27,11 @@ class OrderItemSerializer(serializers.ModelSerializer):
         return representation
 
 class OrderSerializer(serializers.ModelSerializer):
+    restuarant = RestaurantSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     delivery_address = AddressSerializer(read_only=True)
+    driver_name = serializers.CharField(source='driver.user.get_full_name', read_only=True)
+    driver_phone_number = serializers.CharField(source='driver.user.phone_number', read_only=True)
     class Meta:
         model = Order
         fields = '__all__'
