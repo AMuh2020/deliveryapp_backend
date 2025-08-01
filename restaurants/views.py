@@ -230,7 +230,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             serializer.save() # This will trigger pre_save for other status changes
             return Response(serializer.data)
         
-        elif request.method == 'PATCH':
+        elif request.method == 'PATCH' or request.method == 'PUT':
             print(f"DEBUG: PATCH request data: {request.data}")
             # --- Capture old status before applying partial update ---
             old_status = order.status 
