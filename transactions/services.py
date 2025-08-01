@@ -22,6 +22,11 @@ def pay_restaurant(order, restaurant, amount):
     elif amount > 50000:
         amount -= 50
 
+    # take out the commission
+    commission_percentage = 0.05  # Assuming a 5% commission
+    print(f"DEBUG: Commission for restaurant {restaurant.name}: {amount * commission_percentage}")
+    amount -= amount * commission_percentage
+    print(f"DEBUG: Amount after commission for restaurant {restaurant.name}: {amount}")
     # Logic to pay the restaurant
     restaurant_payout_transaction = Transaction.objects.create(
         order=order,
