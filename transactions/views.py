@@ -153,7 +153,8 @@ class TransactionVerifyView(generics.GenericAPIView):
             # Update order with fresh data from database
             order = Order.objects.get(id=transaction.order.id)
             order.status = Order.Status.PAID
-            order.save(update_fields=['status'])
+            order.payment_status = Order.PaymentStatus.PAID
+            order.save(update_fields=['status', 'payment_status'])
             print(f"Order {order.id} status updated to 'PAID'.")
             
             return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)

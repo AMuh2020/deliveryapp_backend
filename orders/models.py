@@ -43,12 +43,12 @@ class Order(models.Model):
         CANCELLED_BY_DRIVER = 'CANCELLED_BY_DRIVER', 'Cancelled by Driver'
         CANCELLED_BY_SYSTEM = 'CANCELLED_BY_SYSTEM', 'Cancelled by System'
     
-    PAYMENT_STATUS_CHOICES = (
-        ('pending', 'Pending'),
-        ('paid', 'Paid'),
-        ('failed', 'Failed'),
-        ('refunded', 'Refunded'),
-    )
+    class PaymentStatus(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        PAID = 'PAID', 'Paid'
+        FAILED = 'FAILED', 'Failed'
+        REFUNDED = 'REFUNDED', 'Refunded'
+    
     PAYMENT_METHOD_CHOICES = (
         ('card', 'Card'),
         ('mobile_money', 'Mobile Money'),
@@ -66,7 +66,7 @@ class Order(models.Model):
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING)
-    payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
+    payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
     estimated_delivery_time = models.DateTimeField(null=True, blank=True)

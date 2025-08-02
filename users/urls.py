@@ -13,9 +13,9 @@ router = DefaultRouter()
 router.register(r'otp', OTPView, basename='otp')
 
 urlpatterns = [
-    path('sign_in/', SignInView.as_view(), name='login'),
-    path('sign_out/', SignOutView.as_view(), name='logout'),
-    path('token_auth/', SignInWithTokenView.as_view(), name='sign_in_with_token'),
-    path('customer/sign_up/', CustomerSignUpView.as_view(), name='sign_up'),
+    path('sign-in/', SignInView.as_view(), name='login'),
+    path('sign-out/', SignOutView.as_view(), name='logout'),
+    path('token-auth/', SignInWithTokenView.as_view(), name='sign_in_with_token'),
+    path('customer/sign-up/', CustomerSignUpView.as_view(), name='sign_up'),
     path('customer/profile/', CustomerProfileView.as_view(), name='customer_profile'),
 ] + router.urls

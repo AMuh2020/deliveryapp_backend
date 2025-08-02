@@ -14,7 +14,7 @@ from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
     serializer_class = RestaurantSerializer
-    # permission_classes = []
+    # permission_classes = [IsAuthenticated]
 
     def list(self, request, *args, **kwargs):
         # Handle search query parameter
