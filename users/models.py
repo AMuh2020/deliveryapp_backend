@@ -164,10 +164,14 @@ class RestaurantStaffProfile(models.Model):
     
 
 class OTP(models.Model):
-    otp_code = models.CharField()
-    phone_number = models.CharField()
-    time_verified = models.CharField()
-    time_to_expiry = models.DateTimeField() # and 5 minutes to current server time and save
+    class OTPStatus(models.TextChoices):
+        FAILED_TO_SEND = 'FAILED_TO_SEND', 'Failed to Send'
+        SENT = 'SENT', 'Sent'
+        VERIFIED = 'VERIFIED', 'Verified'
+    otp_code = models.CharField(max_length=4)
+    phone_number = models.CharField(max_length=15)
+    status = models.CharField(max_length=20, choices=OTPStatus.choices, default=OTPStatus.SENT)
+    time_verified = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 # Driver registration request model

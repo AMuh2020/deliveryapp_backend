@@ -14,7 +14,7 @@ from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
     serializer_class = RestaurantSerializer
-    permission_classes = [IsAuthenticated]
+    # permission_classes = []
 
     def list(self, request, *args, **kwargs):
         # Handle search query parameter
@@ -43,6 +43,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         print(f"List of restaurants: {len(serializer.data)} results")
         return Response(serializer.data)
     
+    @permission_classes([IsAuthenticated])
     def destroy(self, request, *args, **kwargs):
         """Disable restaurant deletion"""
         return Response(
@@ -81,7 +82,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         return Response(data)
 
     # menu items post endpoint
-    @action(detail=True, methods=['post'], url_path='menu/items', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['post'], url_path='menu/items', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def add_menu_item(self, request, pk=None):
         restaurant = self.get_object()
         serializer = MenuItemSerializer(data=request.data)
@@ -90,7 +91,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     # endpoint for managing menu items
-    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def manage_menu_item(self, request, pk=None, menu_item_pk=None):
         restaurant = self.get_object()
         if request.method in ['PUT', 'PATCH']:
@@ -111,7 +112,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
     
     # menu item options POST
-    @action(detail=True, methods=['post'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['post'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def menu_item_options(self, request, pk=None, menu_item_pk=None):
         try:
             menu_item = MenuItem.objects.get(id=menu_item_pk)
@@ -125,7 +126,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
 
 
     # endpoint for menu item option management
-    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def menu_item_option(self, request, pk=None, menu_item_pk=None, option_pk=None):
         try:
             option = MenuItemOption.objects.get(id=option_pk)
@@ -142,7 +143,9 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
     # endpoint for option choice choice post
-    @action(detail=True, methods=['post'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['post'], 
+            url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices', 
+            permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def option_choices(self, request, pk=None, menu_item_pk=None, option_pk=None):
         try:
             option = MenuItemOption.objects.get(id=option_pk)
@@ -155,7 +158,9 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     # endpoint for option choice management
-    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices/(?P<choice_pk>\d+)')
+    @action(detail=True, methods=['put', 'patch', 'delete'], 
+            url_path=r'menu/items/(?P<menu_item_pk>\d+)/options/(?P<option_pk>\d+)/choices/(?P<choice_pk>\d+)', 
+            permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def option_choice(self, request, pk=None, menu_item_pk=None, option_pk=None, choice_pk=None):
         try:
             choice = OptionChoice.objects.get(id=choice_pk)
@@ -171,7 +176,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
 
     # endpoint for categories management
-    @action(detail=True, methods=['post'], url_path='categories', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['post'], url_path='categories', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def categories(self, request, pk=None):
         restaurant = self.get_object()
         serializer = MenuCategorySerializer(data=request.data)
@@ -179,7 +184,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         serializer.save(restaurant=restaurant)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
     
-    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'categories/(?P<cat_id>\d+)', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['put', 'patch', 'delete'], url_path=r'categories/(?P<cat_id>\d+)', 
+            permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def category(self, request, pk=None, cat_id=None):
         restaurant = self.get_object()
         try:
@@ -197,7 +203,7 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
     
     # see all orders for a restaurant
-    @action(detail=True, methods=['get'], url_path='orders', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['get'], url_path='orders', permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def orders(self, request, pk=None):
         print("Entering orders action")
         print(f"Request user: {request.user}")
@@ -208,7 +214,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         # print(f"Orders for restaurant {restaurant.name}: {serializer.data}")
         return Response(serializer.data)
     
-    @action(detail=True, methods=['get', 'put', 'patch', 'delete'], url_path=r'orders/(?P<order_pk>\d+)', permission_classes=[IsRestaurantStaff])
+    @action(detail=True, methods=['get', 'put', 'patch', 'delete'], url_path=r'orders/(?P<order_pk>\d+)', 
+            permission_classes=[IsAuthenticated, IsRestaurantStaff])
     def order_detail(self, request, pk=None, order_pk=None):
         restaurant = self.get_object() # This gets the Restaurant instance for the given pk
         print(f"DEBUG: Processing request for Restaurant ID: {restaurant.id}")

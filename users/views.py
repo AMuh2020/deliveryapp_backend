@@ -7,6 +7,10 @@ from locations.models import Address
 from locations.serializers import AddressSerializer
 from .models import RestaurantStaffProfile, CustomerProfile, OTP
 from rest_framework.decorators import action
+from .helpers import generate_otp_code
+from .services import send_otp_code
+from django.utils import timezone
+from rest_framework import viewsets
 
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
@@ -230,41 +234,82 @@ class CustomerProfileView(generics.GenericAPIView):
 #         serializer = self.get_serializer()
 
 # possibly switch this to a model view
-class OTPViews(generics.GenericAPIView):
-    def get(self, request, *args, **kwargs):
-        pass
+class OTPView(viewsets.ViewSet):
+    def list(self, request, *args, **kwargs):
+        return Response({'message': 'OTP view is working'}, status=status.HTTP_200_OK)
     
-    @action(detail=False, methods=['post'], url_path='otp-create')
-    def create_otp(self, request, *args, **kwargs):
-        # phone_number = request.get.data('phone_number')
-        data = OTPSerializer(request.data).data
-        # gen OTP function
+    @action(detail=False, methods=['post'])
+    def request(self, request, *args, **kwargs):
+        print(f"Request data for OTP: {request.data}")
+        # generate OTP function
         otp_code = generate_otp_code()
+        request.data['otp_code'] = otp_code
+        print(f"Generated OTP code: {otp_code}")
+        otp = OTPSerializer(request.data).data
+
+        # first check if the phone number is already registered
+        if get_user_model().objects.filter(phone_number=otp['phone_number']).exists():
+            print(f"Phone number {otp['phone_number']} is already registered.")
+            return Response({'error': 'Phone number is already registered'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # check if there is an active OTP for the phone number
+        existing_otp = OTP.objects.filter(phone_number=otp['phone_number'], status__in=[OTP.OTPStatus.SENT, OTP.OTPStatus.VERIFIED]).first()
+        if existing_otp and existing_otp.created_at >= timezone.now() - timezone.timedelta(minutes=10):
+            print(f"An OTP has already been sent to {otp['phone_number']} within the last 10 minutes.")
+            return Response({'status': 'code_active', 'message': 'An OTP has already been sent to this phone number'}, status=status.HTTP_200_OK)
+
+        print(f"OTP data: {otp}")
+        print(f"DEBUG: Sending OTP code {otp['otp_code']} to phone number {otp['phone_number']}")
+        
+        
 
         OTP.objects.create(
-            otp_code=otp_code,
-            phone_number=data.phone_number,
+            otp_code=otp['otp_code'],
+            # phone_number=data.phone_number,
+            phone_number='2347073703724',  # For testing, replace with actual phone number
         )
+        # for now stop here
+        # raise NotImplementedError("SMS sending functionality not implemented yet.")
         # send OTP function
-        send_otp_code(otp_code, data.phone_number)
-        return Response({'message':'OTP sent succesfully'}, status=status.HTTP_200_OK)
-    
-    @action(detail=False, methods=['post'], url_path='otp-verify')
-    def verify_otp(self, request, *args, **kwargs):
+        if not send_otp_code(otp['otp_code'], otp['phone_number']):
+            # set status to failed to send
+            otp_obj = OTP.objects.get(phone_number='2347073703724', otp_code=otp['otp_code'])
+            otp_obj.status = OTP.OTPStatus.FAILED_TO_SEND
+            otp_obj.save()
+            print(f"Failed to send OTP code {otp['otp_code']} to phone number {otp['phone_number']}")
+            return Response({'status': 'error', 'message': 'Failed to send OTP code'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        else:
+            # set status to sent
+            otp_obj = OTP.objects.get(phone_number='2347073703724', otp_code=otp['otp_code'])
+            otp_obj.status = OTP.OTPStatus.SENT
+            otp_obj.save()
+            print(f"OTP code {otp['otp_code']} sent successfully to phone number {otp['phone_number']}")
+        print("OTP code sent successfully")
+        # TODO: Make a transaction, to log OTP API cost
+        # return success response
+        return Response({'status': 'success', 'message': 'OTP sent successfully'}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'])
+    def verify(self, request, *args, **kwargs):
+        print(f"Request data for OTP verification: {request.data}")
         # phone_number = request.data.get('phone_number')
         # otp_code = request.data.get('otp_code')
-        data = OTPSerializer(request.data).data
+        otp = OTPSerializer(request.data).data
         
         # get latest otp code related to phone_number.
         otp_obj = OTP.objects.get(
-            phone_number=data.phone_number,
+            # phone_number=otp['phone_number'],
+            phone_number='2347073703724',
+            status=OTP.OTPStatus.SENT
         )
-
-        if data.otp_code == otp_obj.otp_code:
-            print('succesful verification')
+        print(f"DEBUG: OTP object retrieved: {otp_obj}")
+        print(f"DEBUG: OTP code from request: {otp['otp_code']}, OTP code from object: {otp_obj.otp_code}")
+        # check if otp code matches and timestamp is within 10 minutes
+        if otp['otp_code'] == otp_obj.otp_code and otp_obj.created_at >= timezone.now() - timezone.timedelta(minutes=10):
+            print('successful verification')
             return Response({'message':'OTP verified successfully'}, status=status.HTTP_200_OK)
         else:
-            print('unsuccesful verification')
+            print('unsuccessful verification')
             return Response({'message':'Invalid OTP code'}, status=status.HTTP_400_BAD_REQUEST)
 
         
