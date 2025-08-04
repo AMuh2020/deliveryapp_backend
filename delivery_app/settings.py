@@ -28,6 +28,8 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'your-default-secret-key-123456
 PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY')
 PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY')
 
+KUDISMS_API_KEY = os.environ.get('KUDISMS_API_KEY')
+
 # Database configuration
 # Load database configuration from a JSON file
 # db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
@@ -42,12 +44,16 @@ ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '192.168.68.51', '34.35.28.228', 'www.amalgbewa.com',
                  'amalgbewa.com', '34.35.90.180', '192.168.68.52',
                  '192.168.68.59', '192.168.68.56', '192.168.68.50',
+                 '192.168.68.58','192.168.68.53', '192.168.100.185',
+                 '34.35.113.30'
                  ]
 
 DJANGO_SETTINGS_MODULE='delivery_app.settings'
 
 # Firebase setup
 from .firebase_setup import *
+
+AUTH_USER_MODEL = 'users.CustomUser'  # Custom user model
   
 # Application definition
 
@@ -74,7 +80,7 @@ INSTALLED_APPS = [
 # from django.contrib.auth import get_user_model
 # User = get_user_model()
 
-AUTH_USER_MODEL = 'users.CustomUser'  # Custom user model
+
 
 # CORS_ALLOWED_ORIGINS = [
 #     "http://localhost:3000",
@@ -200,7 +206,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Africa/Lagos'
 
 USE_I18N = True
 
@@ -250,18 +256,18 @@ CHANNEL_LAYERS = {
 }
 
 # PROD Security settings
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SESSION_COOKIE_SECURE = True
-SESSION_COOKIE_HTTPONLY = True
-USE_X_FORWARDED_HOST = True
-# CSRF settings for secure cross-site request forgery protection
-CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
-CSRF_TRUSTED_ORIGINS = [
-    'https://amalgbewa.com',
-    'https://www.amalgbewa.com',
-    # Add other trusted origins if applicable
-    'http://192.168.68.52:3000',  # For local development
-]
+# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# SESSION_COOKIE_SECURE = True
+# SESSION_COOKIE_HTTPONLY = True
+# USE_X_FORWARDED_HOST = True
+# # CSRF settings for secure cross-site request forgery protection
+# CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
+# CSRF_TRUSTED_ORIGINS = [
+#     'https://amalgbewa.com',
+#     'https://www.amalgbewa.com',
+#     # Add other trusted origins if applicable
+#     'http://192.168.68.52:3000',  # For local development
+# ]
 
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000

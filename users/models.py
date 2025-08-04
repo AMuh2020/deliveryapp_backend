@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from restaurants.models import Restaurant
 from django.contrib.gis.db import models as gis_models
+import uuid6
 
 class CustomUserManager(BaseUserManager):
     def _create_user(self, identifier, password, user_type, **extra_fields):
@@ -78,6 +79,7 @@ class CustomUser(AbstractUser):
         ('restaurant_staff', 'Restaurant Staff'),
         ('admin', 'Admin'),
     )
+    id = models.UUIDField(primary_key=True, default=uuid6.uuid7, editable=False)
     user_type = models.CharField(max_length=20, choices=USER_TYPE_CHOICES, default='customer')
     phone_number = models.CharField(max_length=15, unique=True, null=True, blank=True)
     # profile_picture = models.ImageField(upload_to='profile_pics/', null=True, blank=True)
@@ -107,14 +109,26 @@ class CustomerProfile(models.Model):
         return f"Profile of {self.user.first_name} ({self.user.user_type})"
 
 class DriverProfile(models.Model):
-    DRIVER_STATE = (
-        ('offline', 'Offline'),
-        ('available', 'Online'),
-        ('on_order_assignment', 'On Order Assignment'),
-        ('en_route_pickup', 'En Route to Pickup'),
-        ('en_route_delivery', 'En Route to Delivery'),
-    )
-    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    # DRIVER_STATE = (
+    #     ('offline', 'Offline'),
+    #     ('available', 'Online'),
+    #     ('on_order_assignment', 'On Order Assignment'),
+    #     ('en_route_pickup', 'En Route to Pickup'),
+    #     ('en_route_customer', 'En Route to Customer'),
+    # )
+    class DriverStatus(models.TextChoices):
+        OFFLINE = 'OFFLINE', 'Offline'
+        AVAILABLE = 'AVAILABLE', 'Online'
+        ON_ORDER_ASSIGNMENT = 'ON_ORDER_ASSIGNMENT', 'On Order Assignment'
+    
+    class AssignmentPhase(models.TextChoices):
+        ASSIGNED = 'ASSIGNED', 'Assigned'
+        EN_ROUTE_PICKUP = 'EN_ROUTE_PICKUP', 'En Route to Pickup'
+        READY_FOR_PICKUP = 'READY_FOR_PICKUP', 'Ready for Pickup'
+        EN_ROUTE_DELIVERY = 'EN_ROUTE_DELIVERY', 'En Route to Delivery'
+        DELIVERED = 'DELIVERED', 'Delivered'
+
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True, related_name='driver_profile')
     profile_picture = models.ImageField(upload_to='driver_pics/', null=True, blank=True)  # Driver's profile picture
     license_number = models.CharField(max_length=50, unique=True)
     vehicle_type = models.CharField(max_length=50)
@@ -122,10 +136,15 @@ class DriverProfile(models.Model):
     vehicle_plate_number = models.CharField(max_length=20)
     is_available = models.BooleanField(default=False)
     last_active = models.DateTimeField(auto_now=True)  # Last time the driver was active
-    driver_state = models.CharField(max_length=20, choices=DRIVER_STATE, default='offline')
+    driver_status = models.CharField(max_length=20, choices=DriverStatus.choices, default=DriverStatus.OFFLINE)
+    # assignment_phase = models.CharField(max_length=20, choices=AssignmentPhase.choices, default=AssignmentPhase.ASSIGNED)
+    # paystack reciept
+    paystack_recipient_code = models.CharField(max_length=255, null=True, blank=True)
+    # bank account name
+    bank_account_name = models.CharField(max_length=100, null=True, blank=True)
     # current_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     # # postgres GIS field for storing driver's current location
-    # current_location = gis_models.PointField(srid=4326, null=True, blank=True)  # Using GIS PointField for latitude/longitude
+    current_location = gis_models.PointField(srid=4326, null=True, blank=True)  # Using GIS PointField for latitude/longitude
     # new driver location model
     # Add fields for ID verification, bank details for payouts
     created_at = models.DateTimeField(auto_now_add=True)
@@ -145,10 +164,14 @@ class RestaurantStaffProfile(models.Model):
     
 
 class OTP(models.Model):
-    otp_code = models.CharField()
-    phone_number = models.CharField()
-    time_verified = models.CharField()
-    time_to_expiry = models.DateTimeField() # and 5 minutes to current server time and save
+    class OTPStatus(models.TextChoices):
+        FAILED_TO_SEND = 'FAILED_TO_SEND', 'Failed to Send'
+        SENT = 'SENT', 'Sent'
+        VERIFIED = 'VERIFIED', 'Verified'
+    otp_code = models.CharField(max_length=4)
+    phone_number = models.CharField(max_length=15)
+    status = models.CharField(max_length=20, choices=OTPStatus.choices, default=OTPStatus.SENT)
+    time_verified = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 # Driver registration request model

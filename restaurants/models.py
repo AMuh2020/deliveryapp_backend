@@ -33,6 +33,10 @@ class Restaurant(models.Model):
     min_order_value = models.DecimalField(max_digits=6, decimal_places=2, default=0.00, blank=True, null=True) # Optional minimum for order
     average_delivery_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # E.g., 30-45 minutes
     is_active = models.BooleanField(default=True) # For admin to enable/disable restaurant
+    
+    # paystack recipient code for payouts
+    paystack_recipient_code = models.CharField(max_length=255, null=True, blank=True) # For Paystack integration
+    
     description = models.TextField(blank=True, null=True) # Short description of the restaurant
     average_rating = models.DecimalField(
         max_digits=3, decimal_places=2, default=0.00, blank=True, null=True

@@ -8,7 +8,30 @@ from restaurants.serializers import RestaurantSerializer
 from .utils import generate_delivery_confirm_code
 from django.utils import timezone
 
+class OrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
+        fields = '__all__'
+    
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        # Add menu item details to the order item representation
+        if instance.menu_item:
+            representation['menu_item'] = {
+                'id': instance.menu_item.id,
+                'name': instance.menu_item.name,
+                'description': instance.menu_item.description,
+                'image': instance.menu_item.image.url if instance.menu_item.image else None,
+                'price': str(instance.menu_item.price)  # Convert Decimal to string for JSON serialization
+            }
+        return representation
+
 class OrderSerializer(serializers.ModelSerializer):
+    restuarant = RestaurantSerializer(read_only=True)
+    items = OrderItemSerializer(many=True, read_only=True)
+    delivery_address = AddressSerializer(read_only=True)
+    driver_name = serializers.CharField(source='driver.user.get_full_name', read_only=True)
+    driver_phone_number = serializers.CharField(source='driver.user.phone_number', read_only=True)
     class Meta:
         model = Order
         fields = '__all__'
@@ -30,11 +53,11 @@ class OrderSerializer(serializers.ModelSerializer):
         # Add delivery address details to the order representation
         request = self.context.get('request', None)
         # print(request)
-        if request:
-            if request.user.user_type == "customer":
-                if instance.delivery_address:
-                    representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
-        
+        # if request and request.user.user_type == "customer":
+        #     print(f"Request user: {request.user}")
+        #     if instance.delivery_address:
+        #         representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
+
         return representation
         
 
@@ -165,9 +188,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            'restaurant', 'delivery_address', 
-            'special_instructions', 
-            'proof_of_delivery_image', 'items','delivery_confirm_code'
+            'restaurant', 'delivery_address',
+            'special_instructions', 'items', 'delivery_confirm_code'
         ]
 
     def create(self, validated_data):
@@ -201,9 +223,21 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         delivery_fee = 500  # Placeholder for delivery fee calculation
         order.delivery_fee = delivery_fee
 
+        paystack_fee = 0.00  # Placeholder for service fee calculation
         # TODO: Handle service fee after payment gateway setup
-        service_fee = 10.00  # Placeholder for service fee calculation
+        if subtotal_amount > 2500:
+            paystack_fee += 100
+
+        if subtotal_amount * 0.0015 > 2000:
+            paystack_fee = 2000
+        else:
+            paystack_fee += subtotal_amount * 0.0015
+        # TODO: save paystack fee to the order
+        service_fee = paystack_fee + 100
         order.service_fee = service_fee
+
+        # service_fee = 10.00  # Placeholder for service fee calculation
+        # order.service_fee = service_fee
 
         # Calculate total amount
         order.total_amount = subtotal_amount + delivery_fee + service_fee
@@ -245,7 +279,7 @@ class MenuItemForOrderSerializer(serializers.ModelSerializer):
 # --- 4. Main Nested Layer: OrderItem ---
 # This serializer captures each individual item in an order,
 # including its menu item details and all selected options for that item.
-class OrderItemSerializer(serializers.ModelSerializer):
+class OrderDetailItemSerializer(serializers.ModelSerializer):
     # Nest MenuItemForOrderSerializer to get all details of the menu item
     menu_item = MenuItemForOrderSerializer(read_only=True)
     
@@ -261,7 +295,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 # and for each item, its menu item details and all selected options.
 class OrderDetailSerializer(serializers.ModelSerializer):
     # Nest OrderItemSerializer to get all items in the order
-    items = OrderItemSerializer(many=True, read_only=True)
+    items = OrderDetailItemSerializer(many=True, read_only=True)
     
     # Optionally, include restaurant name
     restaurant_name = serializers.CharField(source='restaurant.name', read_only=True)
@@ -270,26 +304,26 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         model = Order
         fields = [
             'id', 'restaurant_name',
-            'total_amount', 'status', 'order_date', 'created_at', 'updated_at','accepted_at',
+            'total_amount', 'status', 'order_date', 'created_at', 'updated_at','paid_at','accepted_at',
             'assigned_at', 'ready_at', 'delivered_at', 'cancelled_at',
             'items' # This will contain the full nested structure
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at', 'accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
-    
+        read_only_fields = ['id', 'created_at', 'updated_at', 'paid_at','accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
+
     # when saving depending on the previous order status we update the corresponding timestamps
-    def update(self, instance, validated_data):
-        print(f"Updating order {instance.id} with data: {validated_data}")
-        previous_status = instance.status
-        instance = super().update(instance, validated_data)
-        print(f"Previous status: {previous_status}, New status: {instance.status}")
-        if previous_status != instance.status:
-            if instance.status == 'accepted':
-                instance.accepted_at = timezone.now()
-            elif instance.status == 'preparing':
-                instance.preparing_at = timezone.now()
-            elif instance.status == 'ready':
-                instance.ready_at = timezone.now()
-            elif instance.status == 'cancelled':
-                instance.cancelled_at = timezone.now()
-        instance.save()
-        return instance
+    # def update(self, instance, validated_data):
+    #     print(f"Updating order {instance.id} with data: {validated_data}")
+    #     previous_status = instance.status
+    #     instance = super().update(instance, validated_data)
+    #     print(f"Previous status: {previous_status}, New status: {instance.status}")
+    #     if previous_status != instance.status:
+    #         if instance.status == 'accepted':
+    #             instance.accepted_at = timezone.now()
+    #         elif instance.status == 'preparing':
+    #             instance.preparing_at = timezone.now()
+    #         elif instance.status == 'ready':
+    #             instance.ready_at = timezone.now()
+    #         elif instance.status == 'cancelled':
+    #             instance.cancelled_at = timezone.now()
+    #     instance.save()
+    #     return instance

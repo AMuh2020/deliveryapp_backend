@@ -65,9 +65,12 @@ class OrderViewSet(viewsets.ModelViewSet):
         print(f"Request data for cancelling order: {request.data}")
         try:
             order = self.get_object()
-            if order.status == 'cancelled':
+            if order.status in [Order.Status.CANCELLED_BY_CUSTOMER,
+                                 Order.Status.CANCELLED_BY_RESTAURANT,
+                                 Order.Status.CANCELLED_BY_SYSTEM,
+                                 Order.Status.DELIVERED]:
                 return Response({'error': 'Order is already cancelled'}, status=status.HTTP_200_OK)
-            order.status = 'cancelled'
+            order.status = Order.Status.CANCELLED_BY_CUSTOMER
             order.save()
             return Response({'message': 'Order cancelled successfully'}, status=status.HTTP_200_OK)
         except Order.DoesNotExist:

@@ -59,9 +59,3 @@ class MenuItemSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'restaurant': {'required': False}  # Make restaurant optional this is because the restaurant is set in the view at save time
         }
-
-class CuisineSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Cuisine
-        fields = '__all__'  # Or list specific fields you want to include
-        

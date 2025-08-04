@@ -30,12 +30,15 @@ def send_push_message(data, to, bulk=False):
             print(f'List of tokens that caused failures: {failed_tokens}')
         return
     else:
-        message = messaging.Message(
-            data=data,
-            token=to,
-        )
-        response = messaging.send(message)
-        print('Successfully sent message:', response)
+        try:
+            message = messaging.Message(
+                data=data,
+                token=to,
+            )
+            response = messaging.send(message)
+            print('Successfully sent message:', response)
+        except Exception as e:
+            print('Error sending message:', e)
         return
 
 # send_push_message({}, registration_token)
