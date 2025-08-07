@@ -10,6 +10,7 @@ from users.models import RestaurantStaffProfile
 from django.forms.models import model_to_dict
 from orders.services import assign_order_to_driver_service
 from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
+from django.contrib.auth import get_user_model
 
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
@@ -275,6 +276,20 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             order.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
     
+    @action(detail=False, methods=['post'], url_path='fcm-tokens/', permission_classes=[IsAuthenticated])
+    def fcm_tokens(self, request):
+        """Register FCM token for push notifications"""
+        fcm_token = request.data.get('fcm_token')
+        if not fcm_token:
+            return Response({"error": "FCM token is required"}, status=status.HTTP_400_BAD_REQUEST)
+        user = request.user
+        user = get_user_model().objects.get(id=user.id)
+
+        user.fcm_token = fcm_token
+        user.save()
+
+        return Response({"message": "FCM token registered successfully"}, status=status.HTTP_200_OK)
+
 
 @api_view(['GET'])
 def cuisines_list(request):
