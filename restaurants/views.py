@@ -276,8 +276,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             order.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
     
-    @action(detail=True, methods=['post'], url_path='fcm-tokens', permission_classes=[IsAuthenticated])
-    def fcm_tokens(self, request):
+    @action(detail=True, methods=['post'], url_path='fcm-tokens')
+    def fcm_tokens(self, request, pk=None):
         """Register FCM token for push notifications"""
         fcm_token = request.data.get('fcm_token')
         if not fcm_token:
