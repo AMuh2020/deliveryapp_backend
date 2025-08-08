@@ -13,22 +13,26 @@ def send_push_message(data, to, bulk=False):
     """
     print(f"Sending push message to {to} with data: {data}")
     if bulk:
-        # For bulk messages, use the `send_multicast` method
-        message = messaging.MulticastMessage(
-            data=data,
-            tokens=to,  # `to` should be a list of tokens for bulk messages
-        )
-        response = messaging.send_multicast(message)
-        print('Successfully sent bulk message:', response)
-        if response.failure_count > 0:
-            responses = response.responses
-            failed_tokens = []
-            for idx, resp in enumerate(responses):
-                if not resp.success:
-                    # The order of responses corresponds to the order of the registration tokens.
-                    failed_tokens.append(to[idx])
-            print(f'List of tokens that caused failures: {failed_tokens}')
-        return
+        try:
+            # For bulk messages, use the `send_multicast` method
+            message = messaging.MulticastMessage(
+                data=data,
+                tokens=to,  # `to` should be a list of tokens for bulk messages
+            )
+            response = messaging.send_multicast(message)
+            print('Successfully sent bulk message:', response)
+            if response.failure_count > 0:
+                responses = response.responses
+                failed_tokens = []
+                for idx, resp in enumerate(responses):
+                    if not resp.success:
+                        # The order of responses corresponds to the order of the registration tokens.
+                        failed_tokens.append(to[idx])
+                print(f'List of tokens that caused failures: {failed_tokens}')
+            return
+        except Exception as e:
+            print(f"ERROR: Failed to send bulk FCM message: {e}")
+            return
     else:
         try:
             message = messaging.Message(
