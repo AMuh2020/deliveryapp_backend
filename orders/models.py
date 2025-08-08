@@ -138,8 +138,12 @@ def status_change_notification(sender, instance, **kwargs):
                 'order_id': str(instance.pk),
                 'status': str(instance.status),
             }
+            notification_message = {
+                'title': 'Order Status Update',
+                'body': f'Your order status has been updated to {instance.status}.',
+            }
             if instance.customer and instance.customer.user and instance.customer.user.fcm_token:
-                send_push_message(customer_message, instance.customer.user.fcm_token)
+                send_push_message(customer_message, instance.customer.user.fcm_token, notification_message)
             
             # notify ALL restaurant staff via FCM
             if instance.restaurant:
@@ -156,7 +160,11 @@ def status_change_notification(sender, instance, **kwargs):
                         'order_id': str(instance.pk),
                         'status': str(instance.status),
                     }
-                    send_push_message(restaurant_message, restaurant_staff_fcm_tokens, bulk=True)
+                    notification_message = {
+                        'title': 'Order Status Update',
+                        'body': f'Your order status has been updated to {instance.status}.',
+                    }
+                    send_push_message(restaurant_message, restaurant_staff_fcm_tokens, notification_message, bulk=True)
                     print(f"DEBUG: Sent restaurant staff push notification for order {instance.pk} with status {instance.status}")
 
         # --- Order status update for driver ---
