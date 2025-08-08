@@ -4,19 +4,26 @@ from firebase_admin import messaging
 registration_token = 'cqlIHI9rRKKoDJ79ulrpL9:APA91bHm0GP5tY7OTOxlEl8gbrdX9OyxWoiIUH_m6NtagPXYNvHP4FueuqHgUoyyvni1Ih57GjTfc1UF-MLab6MSA1mrnHe_GJUdiOPXt35qHC74Pf1zNGI'
 
 # send push message
-def send_push_message(data, to, bulk=False):
+def send_push_message(data, to, notification_message, bulk=False):
     """Send a push message using Firebase Cloud Messaging (FCM).
     Args:
         data (dict): The data to send in the push message.
         to (str): The FCM registration token or topic to send the message to.
+        notification_message (dict): The notification message payload.
         bulk (bool): If True, sends the message to multiple tokens.
     """
     print(f"Sending push message to {to} with data: {data}")
+    notification = messaging.Notification(
+        title=notification_message.get('title', ''),
+        body=notification_message.get('body', ''),
+        image='https://amalgbewa.com/images/GbeWa.png'
+    )
     if bulk:
         try:
             # For bulk messages, use the `send_multicast` method
             message = messaging.MulticastMessage(
                 data=data,
+                notification=notification,
                 tokens=to,  # `to` should be a list of tokens for bulk messages
             )
             response = messaging.send_multicast(message)
@@ -37,6 +44,7 @@ def send_push_message(data, to, bulk=False):
         try:
             message = messaging.Message(
                 data=data,
+                notification=notification,
                 token=to,
             )
             response = messaging.send(message)
