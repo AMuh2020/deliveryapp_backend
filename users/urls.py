@@ -6,6 +6,7 @@ from .views import(
     SignOutView,
     CustomerProfileView,
     OTPView,
+    send_fcm_test
 )
 from rest_framework.routers import DefaultRouter
 
@@ -18,4 +19,5 @@ urlpatterns = [
     path('token-auth/', SignInWithTokenView.as_view(), name='sign_in_with_token'),
     path('customer/sign-up/', CustomerSignUpView.as_view(), name='sign_up'),
     path('customer/profile/', CustomerProfileView.as_view(), name='customer_profile'),
+    path('send-fcm-test/<str:uuid>/', send_fcm_test, name='send_fcm_test'),
 ] + router.urls

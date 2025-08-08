@@ -11,6 +11,8 @@ from .helpers import generate_otp_code
 from .services import send_otp_code
 from django.utils import timezone
 from rest_framework import viewsets
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.decorators import api_view, permission_classes
 
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
@@ -312,6 +314,26 @@ class OTPView(viewsets.ViewSet):
             print('unsuccessful verification')
             return Response({'message':'Invalid OTP code'}, status=status.HTTP_400_BAD_REQUEST)
 
-        
-
-
+from orders.messages import send_push_message
+# fcm test trigger
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def send_fcm_test(request, uuid=None):
+    # get the user from uuid
+    user = get_user_model().objects.get(id=uuid)
+    send_push_message(
+        {
+            "title": "FCM test message",
+            "type": "This is a test message",
+            "order_id": '1',
+            "status": "test"
+        },
+        user.fcm_token,
+        {
+            'title': 'FCM test message',
+            'body': 'This is a test message',
+        },
+        bulk=False
+    )
+    print(f"Sending FCM test message to user: {user}")
+    return Response({'status': 'success', 'message': 'FCM test message sent successfully'}, status=status.HTTP_200_OK)
