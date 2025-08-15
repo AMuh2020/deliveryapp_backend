@@ -36,10 +36,10 @@ def send_push_message(data, to, notification_message, bulk=False):
                         # The order of responses corresponds to the order of the registration tokens.
                         failed_tokens.append(to[idx])
                 print(f'List of tokens that caused failures: {failed_tokens}')
-            return
+            return True
         except Exception as e:
             print(f"ERROR: Failed to send bulk FCM message: {e}")
-            return
+            return False
     else:
         try:
             message = messaging.Message(
@@ -49,9 +49,11 @@ def send_push_message(data, to, notification_message, bulk=False):
             )
             response = messaging.send(message)
             print('Successfully sent message:', response)
+            return True
         except Exception as e:
             print('Error sending message:', e)
-        return
+            return False
+        
 
 # send_push_message({}, registration_token)
 

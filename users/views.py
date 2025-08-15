@@ -321,7 +321,7 @@ from orders.messages import send_push_message
 def send_fcm_test(request, uuid=None):
     # get the user from uuid
     user = get_user_model().objects.get(id=uuid)
-    send_push_message(
+    success =send_push_message(
         {
             "title": "FCM test message",
             "type": "This is a test message",
@@ -335,5 +335,9 @@ def send_fcm_test(request, uuid=None):
         },
         bulk=False
     )
+    if not success:
+        print(f"Failed to send FCM test message to user: {user}")
+        return Response({'status': 'error', 'message': 'Failed to send FCM test message'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
     print(f"Sending FCM test message to user: {user}")
     return Response({'status': 'success', 'message': 'FCM test message sent successfully'}, status=status.HTTP_200_OK)
