@@ -75,7 +75,20 @@ class OrderViewSet(viewsets.ModelViewSet):
             return Response({'message': 'Order cancelled successfully'}, status=status.HTTP_200_OK)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
-    
+
+    # continue order FROM ORDER_CREATED --> PENDING_RESTAURANT_CONFIRMATION
+    @action(detail=True, methods=['post'], url_path='continue')
+    def continue_order(self, request, pk=None):
+        try:
+            order = self.get_object()
+            if order.status == Order.Status.ORDER_CREATED:
+                order.status = Order.Status.PENDING_RESTAURANT_CONFIRMATION
+                order.save()
+                return Response({'message': 'Order status updated to PENDING_RESTAURANT_CONFIRMATION'}, status=status.HTTP_200_OK)
+            return Response({'error': 'Order cannot be continued'}, status=status.HTTP_400_BAD_REQUEST)
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+
     def list(self, request, *args, **kwargs):
         print(f"Request user: {request.user}")
         # customer = CustomerProfile.objects.filter(user=request.user).first()

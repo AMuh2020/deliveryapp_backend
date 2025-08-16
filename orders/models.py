@@ -13,7 +13,6 @@ from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from transactions.services import pay_restaurant, pay_driver
 
-
 class Order(models.Model):
     # STATUS_CHOICES = (
     #     ('pending', 'Pending'),
@@ -30,14 +29,18 @@ class Order(models.Model):
     #     ('failed', 'Failed'),
     # )
     class Status(models.TextChoices):
+        ORDER_CREATED = 'ORDER_CREATED', 'Order Created'
+        PENDING_RESTAURANT_CONFIRMATION = 'PENDING_RESTAURANT_CONFIRMATION', 'Pending Restaurant Confirmation'
+        ACCEPTED = 'ACCEPTED', 'Accepted by Restaurant'
         PENDING = 'PENDING', 'Pending Payment'
         PAID = 'PAID', 'Paid'
-        ACCEPTED = 'ACCEPTED', 'Accepted by Restaurant'
         ASSIGNED = 'ASSIGNED', 'Driver Assigned'
         PREPARING = 'PREPARING', 'Preparing'
         READY = 'READY', 'Ready for Pickup'
+        # PICKED_UP = 'PICKED_UP', 'Picked Up'
         ON_THE_WAY = 'ON_THE_WAY', 'On the Way'
         DELIVERED = 'DELIVERED', 'Delivered'
+        # PAYMENT_FAILED = 'PAYMENT_FAILED', 'Payment Failed'
         CANCELLED_BY_CUSTOMER = 'CANCELLED_BY_CUSTOMER', 'Cancelled by Customer'
         CANCELLED_BY_RESTAURANT = 'CANCELLED_BY_RESTAURANT', 'Cancelled by Restaurant'
         CANCELLED_BY_DRIVER = 'CANCELLED_BY_DRIVER', 'Cancelled by Driver'
@@ -83,6 +86,10 @@ class Order(models.Model):
     delivered_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     failed_at = models.DateTimeField(null=True, blank=True)
+
+    # cancelled_reason
+    cancelled_reason = models.TextField(blank=True, null=True)
+
     # Consider adding `scheduled_delivery_time` for future orders
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -106,8 +113,15 @@ def status_change_notification(sender, instance, **kwargs):
         # timestamp setting
         if old_instance and old_instance.status != instance.status:
             # here is where automatically set timestamps
-            if instance.status == Order.Status.PAID:
+            if instance.status == Order.Status.PENDING_RESTAURANT_CONFIRMATION:
+                restaurant_order_acceptance_timer.delay(instance.pk)
+            elif instance.status == Order.Status.PAID:
+                # cancel the restaurant order acceptance timer
+                restaurant_order_acceptance_timer.cancel(instance.pk)
+                # if paid, update the paid_at timestamp and start looking_for_driver_timeout
                 instance.paid_at = timezone.now()
+                # start the timer for looking for a driver
+                looking_for_driver_timer.delay(instance.pk)
             elif instance.status == Order.Status.ACCEPTED:
                 instance.accepted_at = timezone.now()
             elif instance.status == Order.Status.ASSIGNED:
@@ -125,7 +139,7 @@ def status_change_notification(sender, instance, **kwargs):
                                      Order.Status.CANCELLED_BY_DRIVER,
                                      Order.Status.CANCELLED_BY_SYSTEM]:
                 instance.cancelled_at = timezone.now()
-
+                
 
             # --- Notify Customer and Restaurant Staff ---
             # This is where we handle the logic for sending notifications
@@ -167,52 +181,52 @@ def status_change_notification(sender, instance, **kwargs):
                     send_push_message(restaurant_message, restaurant_staff_fcm_tokens, notification_message, bulk=True)
                     print(f"DEBUG: Sent restaurant staff push notification for order {instance.pk} with status {instance.status}")
 
-        # --- Order status update for driver ---
-        if old_instance and old_instance.status != instance.status and instance.driver:
-            # driver_message = {
-            #     'title': 'Order Status Update',
-            #     'type': 'order_status_update', # Driver-facing type
-            #     'order_id': str(instance.pk),
-            #     'status': str(instance.status),
-            # }
-            # if instance.driver.user and instance.driver.user.fcm_token:
-            #     send_push_message(driver_message, instance.driver.user.fcm_token)
+            # --- Order status update for driver ---
+            if instance.driver:
+                # driver_message = {
+                #     'title': 'Order Status Update',
+                #     'type': 'order_status_update', # Driver-facing type
+                #     'order_id': str(instance.pk),
+                #     'status': str(instance.status),
+                # }
+                # if instance.driver.user and instance.driver.user.fcm_token:
+                #     send_push_message(driver_message, instance.driver.user.fcm_token)
 
-            # if instance is ready, different method
-            if instance.status == Order.Status.READY:
-                # Notify driver via WebSocket
-                channel_layer = get_channel_layer()
-                async_to_sync(channel_layer.group_send)(
-                    f"driver_{instance.driver.user.id}",
-                    {
-                        "type": "order_ready_for_pickup",
-                        "messageType": "ORDER_READY_FOR_PICKUP",
-                        "payload": {
-                            "orderId": str(instance.pk),
-                            "restaurantName": instance.restaurant.name if instance.restaurant else 'N/A',
-                            "pickupAddress": instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
-                            "deliveryAddress": instance.delivery_address.street_address if instance.delivery_address else 'N/A',
-                            "deliveryFee": str(instance.delivery_fee),
-                            "customerName": instance.customer.user.get_full_name() or instance.customer.user.username,
+                # if instance is ready, different method
+                if instance.status == Order.Status.READY:
+                    # Notify driver via WebSocket
+                    channel_layer = get_channel_layer()
+                    async_to_sync(channel_layer.group_send)(
+                        f"driver_{instance.driver.user.id}",
+                        {
+                            "type": "order_ready_for_pickup",
+                            "messageType": "ORDER_READY_FOR_PICKUP",
+                            "payload": {
+                                "orderId": str(instance.pk),
+                                "restaurantName": instance.restaurant.name if instance.restaurant else 'N/A',
+                                "pickupAddress": instance.restaurant.restaurant_address.street_address if instance.restaurant and instance.restaurant.restaurant_address else 'N/A',
+                                "deliveryAddress": instance.delivery_address.street_address if instance.delivery_address else 'N/A',
+                                "deliveryFee": str(instance.delivery_fee),
+                                "customerName": instance.customer.user.get_full_name() or instance.customer.user.username,
+                            }
                         }
-                    }
-                )
-            # else:
-            #     # Update the general order_status_update message
-            #     channel_layer = get_channel_layer()
-            #     async_to_sync(channel_layer.group_send)(
-            #         f"driver_{instance.driver.user.id}",
-            #         {
-            #             "type": "order_status_update",
-            #             "messageType": "ORDER_STATUS_UPDATE", 
-            #             "payload": {
-            #                 "orderId": str(instance.pk),
-            #                 "status": str(instance.status),
-            #                 "driverId": str(instance.driver.user.id),
-            #             }
-            #         }
-            #     )
-            print(f"DEBUG: WS message sent to driver {instance.driver.user.username} for order {instance.pk} with status {instance.status}")
+                    )
+                # else:
+                #     # Update the general order_status_update message
+                #     channel_layer = get_channel_layer()
+                #     async_to_sync(channel_layer.group_send)(
+                #         f"driver_{instance.driver.user.id}",
+                #         {
+                #             "type": "order_status_update",
+                #             "messageType": "ORDER_STATUS_UPDATE", 
+                #             "payload": {
+                #                 "orderId": str(instance.pk),
+                #                 "status": str(instance.status),
+                #                 "driverId": str(instance.driver.user.id),
+                #             }
+                #         }
+                #     )
+                print(f"DEBUG: WS message sent to driver {instance.driver.user.username} for order {instance.pk} with status {instance.status}")
     
         # when order changes to delivered (HOPEFULLY 100% succesful, customer gets their order etc)
         # restaurant and driver paydays
@@ -261,5 +275,26 @@ class DriverOrderAssignment(models.Model):
     driver = models.ForeignKey(DriverProfile, on_delete=models.CASCADE, related_name='order_assignments')
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='driver_assignments')
     status = models.CharField(max_length=10, default=DriverOrderStatus.PENDING, choices=DriverOrderStatus.choices)  # 'accepted', 'rejected', 'pending'
+    # time to track when this order began being assigned - JANKY!!
+    
     assigned_at = models.DateTimeField(auto_now_add=True)
-    decision_at = models.DateTimeField(null=True, blank=True)  # When the makes their decision
+    decision_at = models.DateTimeField(null=True, blank=True)  # When the driver makes their decision
+
+@receiver(pre_save, sender=DriverOrderAssignment)
+def assign_order_to_driver(sender, instance, **kwargs):
+    # make sure its not new
+    if instance.pk:
+        # get old_instance
+        old_instance = sender.objects.get(pk=instance.pk)
+        # check if the change was status change
+        if instance.status != old_instance.status:
+            if instance.status == DriverOrderAssignment.DriverOrderStatus.REJECTED:
+                # if driver rejects check timer hasn't elapsed
+                if old_instance.accepted_at + timezone.timedelta(seconds=300) > timezone.now():
+                    # if timer hasn't elapsed
+                    print(f"DEBUG: Driver {instance.driver.user.username} rejected order {instance.order.id}. Reassigning...")
+                    # find a new driver for the order
+                    from .services import assign_order_to_driver_service
+                    assign_order_to_driver_service(instance.order.id)
+
+from .tasks import looking_for_driver_timer, restaurant_order_acceptance_timer

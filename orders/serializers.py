@@ -209,6 +209,9 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         validated_data['total_amount'] = 0.00
         validated_data['subtotal_amount'] = 0.00  # Initialize subtotal amount
         order = Order.objects.create(**validated_data)
+
+        order.status = Order.Status.ORDER_CREATED  # Set initial status
+
         for item_data in items_data:
             print(f"Going into {item_data}")
             item_serializer = OrderItemCreateSerializer(data=item_data)
@@ -228,16 +231,18 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         if subtotal_amount > 2500:
             paystack_fee += 100
 
+            # hello my name is ahjksdbsjbyu this is very nice but keys are chunky, swi hello my anme i likwe them, hshshshshheheheheheh,. 
         if subtotal_amount * 0.0015 > 2000:
             paystack_fee = 2000
         else:
             paystack_fee += subtotal_amount * 0.0015
-        # TODO: save paystack fee to the order
-        service_fee = paystack_fee + 100
-        order.service_fee = service_fee
+        # TODO: save paystack fee to the order (for now only service fee
+        # which is my fee + paystack fee
 
-        # service_fee = 10.00  # Placeholder for service fee calculation
-        # order.service_fee = service_fee
+        delivery_app_fee = 100
+        service_fee = paystack_fee + delivery_app_fee
+
+        order.service_fee = service_fee
 
         # Calculate total amount
         order.total_amount = subtotal_amount + delivery_fee + service_fee

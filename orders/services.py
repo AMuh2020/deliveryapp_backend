@@ -9,10 +9,8 @@ from asgiref.sync import async_to_sync
 from .models import Order, DriverOrderAssignment
 from users.models import DriverProfile
 
-# If you need to access channels.layers.get_channel_layer directly in this service
-# (e.g., if you want the service to send the WS push directly instead of relying on the signal)
-# from channels.layers import get_channel_layer
-# async_to_sync is needed if you call it from a synchronous context
+# import timer
+from .tasks import driver_order_assignment_timer
 
 
 # @sync_to_async # Decorate with sync_to_async if called from an async view/consumer
@@ -25,8 +23,8 @@ def  assign_order_to_driver_service(order_id):
     try:
         order = Order.objects.get(id=order_id)
 
-        if order.status != Order.Status.ACCEPTED:
-            print(f"Order {order_id} is not in accepted status.")
+        if order.status != Order.Status.PAID:
+            print(f"Order {order_id} is not in paid status.")
             return False # Or raise an exception
 
         # --- Logic to find an eligible driver ---
@@ -41,8 +39,7 @@ def  assign_order_to_driver_service(order_id):
             is_available=True,
             driver_status=DriverProfile.DriverStatus.AVAILABLE,
             # last_active__gte=threshold_time
-        )
-        # ).exclude(drivers_who_rejected).order_by('?')
+        ).exclude(drivers_who_rejected).order_by('?')
         print(f"DEBUG: Eligible drivers for order {order_id}: {eligible_drivers}")
         if not eligible_drivers.exists():
             print(f"No eligible drivers found for delivering order {order_id}.")
@@ -94,11 +91,7 @@ def  assign_order_to_driver_service(order_id):
         except Exception as e:
             print(f"ERROR: Failed to send WS message to driver {selected_driver}: {e}")
 
-        # --- Assign the driver and update order status within a transaction ---
-        # with transaction.atomic():
-        #     order.driver = selected_driver
-        #     order.status = 'assigned' # Set this new status
-        #     order.save() # This save will trigger your pre_save signal!
+        driver_order_assignment_timer.delay(order_id, selected_driver.id)  # Start the timer for driver acceptance
 
         print(f"Order {order_id} assignment request being sent to to driver {selected_driver.user.username}.")
         return True # Assignment successful

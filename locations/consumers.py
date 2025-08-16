@@ -46,10 +46,16 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
     async def disconnect(self, close_code):
         if self.user and self.user.is_authenticated and self.driver_profile:
+            # handle disconnection
             print(f"WebSocket disconnected for driver: {self.user.username} with code: {close_code}")
             if self.driver_group_name:
                 await self.channel_layer.group_discard(self.driver_group_name, self.channel_name)
-            # Don't change status on disconnect - preserve current state
+            # TODO: confirm this logic here
+            # Don't change status of driver if during delivery, otherwise set to offline not_available
+            if self.driver_profile.driver_status != DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
+                await self._update_driver_status(DriverProfile.DriverStatus.OFFLINE)
+            else:
+                print(f"Driver {self.user.username} is currently on assignment, not changing status to offline.")
         else:
             print(f"WebSocket disconnected with code: {close_code} (User not authenticated or profile not set)")
 
@@ -469,22 +475,23 @@ class DriverConsumer(AsyncWebsocketConsumer):
         from users.models import DriverProfile
         
         try:
-            driver = DriverProfile.objects.get(user=self.user)
+            
             order = Order.objects.get(id=order_id)
             
             # Update order
             order.status = Order.Status.ASSIGNED
             order.driver = driver
-            order.assigned_at = timezone.now()
-            order.save(update_fields=['status', 'driver', 'assigned_at'])
+            # order.assigned_at = timezone.now() done by pre_save signal
+            order.save(update_fields=['status', 'driver'])
 
-            # Create assignment
+            # change assignment to accepted
             assignment = DriverOrderAssignment.objects.get(driver=driver, order=order)
             assignment.status = DriverOrderAssignment.DriverOrderStatus.ACCEPTED
             assignment.decision_at = timezone.now()
             assignment.save(update_fields=['status', 'decision_at'])
             
             # Update driver status
+            driver = DriverProfile.objects.get(user=self.user)
             driver.driver_status = DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT
             driver.is_available = False
             driver.save(update_fields=['driver_status', 'is_available'])
@@ -572,7 +579,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
     @sync_to_async
     def _reject_order(self, order_id, reason):
         from orders.models import DriverOrderAssignment, Order
-        from orders.services import assign_order_to_driver_service
+        # from orders.services import assign_order_to_driver_service
         
         try:
             driver = DriverProfile.objects.get(user=self.user)
@@ -583,8 +590,8 @@ class DriverConsumer(AsyncWebsocketConsumer):
             assignment.decision_at = timezone.now()
             assignment.save(update_fields=['status', 'decision_at'])
             
-            # Trigger reassignment to another driver
-            assign_order_to_driver_service(order_id)
+            # Trigger reassignment to another driver - MOVED TO model pre_save
+            # assign_order_to_driver_service(order_id)
             
             return True
         except Exception as e:
