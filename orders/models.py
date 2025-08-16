@@ -13,6 +13,12 @@ from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from transactions.services import pay_restaurant, pay_driver
 
+# Import Celery tasks (avoid circular import by importing at module level)
+def get_tasks():
+    from .tasks import restaurant_order_acceptance_timer, looking_for_driver_timer, driver_order_assignment_timer
+    return restaurant_order_acceptance_timer, looking_for_driver_timer, driver_order_assignment_timer
+
+
 class Order(models.Model):
     # STATUS_CHOICES = (
     #     ('pending', 'Pending'),
@@ -32,7 +38,7 @@ class Order(models.Model):
         ORDER_CREATED = 'ORDER_CREATED', 'Order Created'
         PENDING_RESTAURANT_CONFIRMATION = 'PENDING_RESTAURANT_CONFIRMATION', 'Pending Restaurant Confirmation'
         ACCEPTED = 'ACCEPTED', 'Accepted by Restaurant'
-        PENDING = 'PENDING', 'Pending Payment'
+        PENDING_PAYMENT = 'PENDING_PAYMENT', 'Pending Payment'
         PAID = 'PAID', 'Paid'
         ASSIGNED = 'ASSIGNED', 'Driver Assigned'
         PREPARING = 'PREPARING', 'Preparing'
@@ -68,7 +74,7 @@ class Order(models.Model):
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
     service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
-    status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING_PAYMENT)
     payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
@@ -114,14 +120,22 @@ def status_change_notification(sender, instance, **kwargs):
         if old_instance and old_instance.status != instance.status:
             # here is where automatically set timestamps
             if instance.status == Order.Status.PENDING_RESTAURANT_CONFIRMATION:
-                restaurant_order_acceptance_timer.delay(instance.pk)
+                print('Starting restaurant order acceptance timer')
+                restaurant_timer, looking_timer, driver_timer = get_tasks()
+                restaurant_timer.delay(instance.pk)
+                print('started restaurant timer')
             elif instance.status == Order.Status.PAID:
                 # cancel the restaurant order acceptance timer
-                restaurant_order_acceptance_timer.cancel(instance.pk)
+                # restaurant_order_acceptance_timer.cancel(instance.pk)
                 # if paid, update the paid_at timestamp and start looking_for_driver_timeout
                 instance.paid_at = timezone.now()
                 # start the timer for looking for a driver
-                looking_for_driver_timer.delay(instance.pk)
+                print(f"Starting looking for driver timer for order {instance.pk}")
+                restaurant_timer, looking_timer, driver_timer = get_tasks()
+                looking_timer.delay(instance.pk)
+                # Call the service to assign a driver, this starts the driver assignment process
+                from .services import assign_order_to_driver_service
+                assign_order_to_driver_service(instance.pk)  
             elif instance.status == Order.Status.ACCEPTED:
                 instance.accepted_at = timezone.now()
             elif instance.status == Order.Status.ASSIGNED:
@@ -285,16 +299,14 @@ def assign_order_to_driver(sender, instance, **kwargs):
     # make sure its not new
     if instance.pk:
         # get old_instance
-        old_instance = sender.objects.get(pk=instance.pk)
+        old_instance = sender.objects.select_related('order').get(pk=instance.pk)
         # check if the change was status change
         if instance.status != old_instance.status:
             if instance.status == DriverOrderAssignment.DriverOrderStatus.REJECTED:
                 # if driver rejects check timer hasn't elapsed
-                if old_instance.accepted_at + timezone.timedelta(seconds=300) > timezone.now():
+                if old_instance.order.accepted_at + timezone.timedelta(seconds=300) > timezone.now():
                     # if timer hasn't elapsed
                     print(f"DEBUG: Driver {instance.driver.user.username} rejected order {instance.order.id}. Reassigning...")
                     # find a new driver for the order
                     from .services import assign_order_to_driver_service
                     assign_order_to_driver_service(instance.order.id)
-
-from .tasks import looking_for_driver_timer, restaurant_order_acceptance_timer

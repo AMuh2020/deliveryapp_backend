@@ -251,27 +251,27 @@ CHANNEL_LAYERS = {
 
 # CELERY Settings
 
-CELERY_BROKER_URL = 'redis://localhost:6379/0'
-CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'
+CELERY_BROKER_URL = f'redis://{os.environ.get("REDIS_HOST", "localhost")}:6379/0'
+CELERY_RESULT_BACKEND = f'redis://{os.environ.get("REDIS_HOST", "localhost")}:6379/0'
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Lagos'
 
 # PROD Security settings
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-SESSION_COOKIE_SECURE = True
-SESSION_COOKIE_HTTPONLY = True
-USE_X_FORWARDED_HOST = True
-# CSRF settings for secure cross-site request forgery protection
-CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
-CSRF_TRUSTED_ORIGINS = [
-    'https://amalgbewa.com',
-    'https://www.amalgbewa.com',
-    'https://api.amalgbewa.com',
-    # Add other trusted origins if applicable
-    'http://192.168.68.52:3000',  # For local development
-]
+# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# SESSION_COOKIE_SECURE = True
+# SESSION_COOKIE_HTTPONLY = True
+# USE_X_FORWARDED_HOST = True
+# # CSRF settings for secure cross-site request forgery protection
+# CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
+# CSRF_TRUSTED_ORIGINS = [
+#     'https://amalgbewa.com',
+#     'https://www.amalgbewa.com',
+#     'https://api.amalgbewa.com',
+#     # Add other trusted origins if applicable
+#     'http://192.168.68.52:3000',  # For local development
+# ]
 
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000

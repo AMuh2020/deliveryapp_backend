@@ -10,11 +10,11 @@ from .models import Order, DriverOrderAssignment
 from users.models import DriverProfile
 
 # import timer
-from .tasks import driver_order_assignment_timer
+from .tasks import driver_order_assignment_timer, no_driver_found_reset
 
 
 # @sync_to_async # Decorate with sync_to_async if called from an async view/consumer
-def  assign_order_to_driver_service(order_id):
+def assign_order_to_driver_service(order_id):
     """
     Service function to handle the logic of assigning an order to an available driver.
     This function will be synchronous as it interacts directly with the ORM.
@@ -22,8 +22,9 @@ def  assign_order_to_driver_service(order_id):
     print(f"DEBUG: Starting order assignment service for order {order_id}.")
     try:
         order = Order.objects.get(id=order_id)
-
-        if order.status != Order.Status.PAID:
+        print(f'DEBUG: order status is {order.status}')
+        # this function is first called during transition so its fine if status still pending
+        if order.status not in [Order.Status.PENDING_PAYMENT, Order.Status.PAID]:
             print(f"Order {order_id} is not in paid status.")
             return False # Or raise an exception
 
@@ -32,18 +33,19 @@ def  assign_order_to_driver_service(order_id):
         #    Assuming Driver model has is_available and last_active fields
         #    You might need to filter by geographic proximity here too.
 
-        drivers_who_rejected = DriverOrderAssignment.objects.filter(order=order).only('driver')
-        print(f"DEBUG: Drivers who rejected order {order_id}: {drivers_who_rejected}")
+        rejected_driver_ids = DriverOrderAssignment.objects.filter(order=order).values_list('driver_id', flat=True)
+        print(f"DEBUG: Drivers who rejected order {order_id}: {rejected_driver_ids}")
         threshold_time = timezone.now() - timezone.timedelta(minutes=10) # e.g., active in last 10 mins
         eligible_drivers = DriverProfile.objects.filter(
             is_available=True,
             driver_status=DriverProfile.DriverStatus.AVAILABLE,
             # last_active__gte=threshold_time
-        ).exclude(drivers_who_rejected).order_by('?')
+        ).exclude(user_id__in=rejected_driver_ids).order_by('?')
         print(f"DEBUG: Eligible drivers for order {order_id}: {eligible_drivers}")
         if not eligible_drivers.exists():
             print(f"No eligible drivers found for delivering order {order_id}.")
-            return False # No driver found
+            no_driver_found_reset.delay(order_id)
+            return False # No driver found at this time
 
         # For simplicity, pick the first eligible driver.
         # In a real app, you'd have a more sophisticated assignment algorithm (e.g., closest, lowest workload).
@@ -91,7 +93,7 @@ def  assign_order_to_driver_service(order_id):
         except Exception as e:
             print(f"ERROR: Failed to send WS message to driver {selected_driver}: {e}")
 
-        driver_order_assignment_timer.delay(order_id, selected_driver.id)  # Start the timer for driver acceptance
+        driver_order_assignment_timer.delay(order_id, selected_driver.user.id)  # Start the timer for driver acceptance
 
         print(f"Order {order_id} assignment request being sent to to driver {selected_driver.user.username}.")
         return True # Assignment successful

@@ -241,13 +241,19 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         elif request.method == 'PATCH' or request.method == 'PUT':
             print(f"DEBUG: PATCH request data: {request.data}")
             # --- Capture old status before applying partial update ---
-            old_status = order.status 
+            old_status = order.status
             
             serializer = OrderDetailSerializer(order, data=request.data, partial=True, context={'request': request})
             serializer.is_valid(raise_exception=True)
             
             # --- Save the order with updated data ---
             serializer.save() # This updates the order instance and saves to DB
+
+            # since accepted is an intermediate state, we need to handle it
+            if order.status == Order.Status.ACCEPTED:
+                # switch to pending payment
+                order.status = Order.Status.PENDING_PAYMENT
+                order.save(update_fields=['status'])
 
             # --- Conditional Trigger for Driver Assignment ---
             # Check if the 'status' field was part of the PATCH request data
@@ -258,16 +264,18 @@ class RestaurantViewSet(viewsets.ModelViewSet):
             # and Order.OrderStatus.PENDING_RESTAURANT_ACCEPTANCE is the initial state.
             
             # Check if the status has changed AND it's a trigger status
+            # flow has been changed to accepted - pending payment - paid - assign driver
+            # this is no longer needed
             print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
-            if order.status != old_status and \
-               order.status in [Order.Status.ACCEPTED]:
+            # if order.status != old_status and \
+            #    order.status in [Order.Status.PAID]:
                 
-                print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
+            #     print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
                 
-                # Call the assignment service.
-                # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
-                # The @action decorated view is synchronous by default, so direct call is fine.
-                assign_order_to_driver_service(order.id)
+            #     # Call the assignment service.
+            #     # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
+            #     # The @action decorated view is synchronous by default, so direct call is fine.
+            #     assign_order_to_driver_service(order.id)
                 
 
             return Response(serializer.data)

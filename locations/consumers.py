@@ -50,7 +50,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             print(f"WebSocket disconnected for driver: {self.user.username} with code: {close_code}")
             if self.driver_group_name:
                 await self.channel_layer.group_discard(self.driver_group_name, self.channel_name)
-            # TODO: confirm this logic here
+            # TODO: confirm this logic here, needs fixing
             # Don't change status of driver if during delivery, otherwise set to offline not_available
             if self.driver_profile.driver_status != DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
                 await self._update_driver_status(DriverProfile.DriverStatus.OFFLINE)
@@ -475,7 +475,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         from users.models import DriverProfile
         
         try:
-            
+            driver = DriverProfile.objects.get(user=self.user)
             order = Order.objects.get(id=order_id)
             
             # Update order
@@ -491,7 +491,6 @@ class DriverConsumer(AsyncWebsocketConsumer):
             assignment.save(update_fields=['status', 'decision_at'])
             
             # Update driver status
-            driver = DriverProfile.objects.get(user=self.user)
             driver.driver_status = DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT
             driver.is_available = False
             driver.save(update_fields=['driver_status', 'is_available'])
