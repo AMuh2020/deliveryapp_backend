@@ -70,16 +70,30 @@ class Order(models.Model):
     driver = models.ForeignKey(DriverProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name='driver_deliveries')
     delivery_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True)
     order_date = models.DateTimeField(default=timezone.now)
-    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
-    service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
+    
+    delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00) # fee that goes to driver
+    service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00) # Platform fee
+    psp_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)  # Payment Service Provider fee
+    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2) # cost of the food/items
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2) # order total (subtotal) + all fees
     status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING_PAYMENT)
     payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
     estimated_delivery_time = models.DateTimeField(null=True, blank=True)
     actual_delivery_time = models.DateTimeField(null=True, blank=True)
+
+    # TODO: change later
+    digital_payment_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    # cash on delivery driver fee
+    driver_cash_on_delivery = models.BooleanField(default=False)
+    cash_payment_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    # all orders for first few months will be cash on delivery for driver fee
+
+    # discount fields
+    discount = models.ForeignKey('discounts.Discount', on_delete=models.SET_NULL, null=True, blank=True)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    
     # proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
     delivery_confirm_code = models.CharField(max_length=4, null=True, blank=True)  # Code for driver to confirm delivery
     # status timestamps
@@ -102,6 +116,11 @@ class Order(models.Model):
     # when status changes, do something like send notification to customer and driver
     def __str__(self):
         return f"Order {self.pk} - ({self.status})"
+
+    def get_distance(self):
+        if self.delivery_address and self.restaurant:
+            return self.delivery_address.location.distance(self.restaurant.restaurant_address.location).km
+        return 0
 
 # This signal will be triggered before saving an Order instance
 # It checks if the status has changed and sends a notification if it has
@@ -251,7 +270,8 @@ def status_change_notification(sender, instance, **kwargs):
                 from restaurants.models import Restaurant
                 driver = DriverProfile.objects.get(user=instance.driver.user)
                 restaurant = Restaurant.objects.get(id=instance.restaurant.id)
-                pay_driver(instance, driver, instance.delivery_fee)
+                if instance.driver_cash_on_delivery:
+                    pay_driver(instance, driver, instance.delivery_fee)
                 pay_restaurant(instance, restaurant, instance.subtotal_amount)
 
 

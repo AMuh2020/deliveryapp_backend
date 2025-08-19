@@ -38,11 +38,19 @@ class Restaurant(models.Model):
     paystack_recipient_code = models.CharField(max_length=255, null=True, blank=True) # For Paystack integration
     
     description = models.TextField(blank=True, null=True) # Short description of the restaurant
+
+    # TODO: Setup ratings, reviews. This will be down the line
     average_rating = models.DecimalField(
         max_digits=3, decimal_places=2, default=0.00, blank=True, null=True
     ) # Average rating based on reviews, can be updated via signals or manually
     # Optional fields for future expansion
     # preparation_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # Average prep time for orders
+
+    # TODO: restaurant own riders/dispatch
+    # own_riders = models.BooleanField(default=False)
+    # not too sure about this one, maybe they can use my more dynamic pricing
+    # delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
+
     # Timings (simple for MVP, consider a separate model for complex schedules)
     opening_time = models.TimeField()
     closing_time = models.TimeField()

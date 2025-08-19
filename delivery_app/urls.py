@@ -29,6 +29,7 @@ urlpatterns = [
     # path('api/', include('locations.urls')),  # Location-related endpoints
     path('api/', include('transactions.urls')),  # Transaction-related endpoints
     path('api/', include('locations.urls')),  # Location-related endpoints
+    path('api/discounts/', include('discounts.urls')),  # Discount-related endpoints
     path('api/get-csrf-token/', GetCsrfToken.as_view(), name='get_csrf_token'),  # CSRF token endpoint
 ]
 if settings.DEBUG:

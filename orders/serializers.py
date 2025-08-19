@@ -206,8 +206,6 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         delivery_address = Address.objects.get(id=validated_data['delivery_address'].id)
         validated_data['delivery_address'] = delivery_address
         # validated_data['delivery_address'] = customer.address
-        validated_data['total_amount'] = 0.00
-        validated_data['subtotal_amount'] = 0.00  # Initialize subtotal amount
         order = Order.objects.create(**validated_data)
 
         order.status = Order.Status.ORDER_CREATED  # Set initial status
@@ -222,30 +220,52 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         print(f"Subtotal amount calculated: {subtotal_amount}")
         order.subtotal_amount = subtotal_amount
 
-        # TODO: Handle delivery fee, probably after setup of PostGIS, to do dynamic distance calculations
-        delivery_fee = 500  # Placeholder for delivery fee calculation
+        # dynamic distance calculations
+        # ranges, 2km, 4km, 6km
+        # prices, 500, 700, 1000
+        if order.delivery_address:
+            delivery_distance = order.get_distance()
+            if delivery_distance <= 2:
+                delivery_fee = 500
+            elif delivery_distance <= 4:
+                delivery_fee = 700
+            else:
+                delivery_fee = 1000
+        else:
+            delivery_fee = 500  # Placeholder for delivery fee calculation
         order.delivery_fee = delivery_fee
 
+        # TODO: ALL orders will be cash on delivery until driver app is online
+        order.driver_cash_on_delivery = True  # Set cash on delivery for now
+
+
+        # the fee the platform charges
+        order.service_fee = 0 # 0 for now
+
+        # calculate digital and cash payment amounts
+        if order.driver_cash_on_delivery:
+            order.digital_payment_amount = subtotal_amount + order.service_fee
+            order.cash_payment_amount = delivery_fee
+        else:
+            order.digital_payment_amount = subtotal_amount + order.service_fee + delivery_fee
+            order.cash_payment_amount = 0.00
+
+        # Paystack fees
         paystack_fee = 0.00  # Placeholder for service fee calculation
         # TODO: Handle service fee after payment gateway setup
-        if subtotal_amount > 2500:
+        if order.digital_payment_amount > 2500:
             paystack_fee += 100
 
-            # hello my name is ahjksdbsjbyu this is very nice but keys are chunky, swi hello my anme i likwe them, hshshshshheheheheheh,. 
-        if subtotal_amount * 0.0015 > 2000:
+        percentage_fee = order.digital_payment_amount * 0.015  # 1.5% of subtotal
+        if percentage_fee > 2000:
             paystack_fee = 2000
         else:
-            paystack_fee += subtotal_amount * 0.0015
-        # TODO: save paystack fee to the order (for now only service fee
-        # which is my fee + paystack fee
-
-        delivery_app_fee = 100
-        service_fee = paystack_fee + delivery_app_fee
-
-        order.service_fee = service_fee
+            paystack_fee += percentage_fee
+        order.psp_fee = paystack_fee
+        # paystack fees are absorbed by the platform for now
 
         # Calculate total amount
-        order.total_amount = subtotal_amount + delivery_fee + service_fee
+        order.total_amount = order.digital_payment_amount + order.cash_payment_amount
         print(f"Total amount calculated: {order.total_amount}")
 
         # generate a delivery confirmation code
