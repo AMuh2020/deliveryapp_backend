@@ -11,7 +11,7 @@ from .helpers import generate_otp_code
 from .services import send_otp_code
 from django.utils import timezone
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from rest_framework.decorators import api_view, permission_classes
 
 class SignInView(generics.GenericAPIView):
@@ -317,7 +317,7 @@ class OTPView(viewsets.ViewSet):
 from orders.messages import send_push_message
 # fcm test trigger
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdminUser])
 def send_fcm_test(request, uuid=None):
     # get the user from uuid
     user = get_user_model().objects.get(id=uuid)
@@ -343,7 +343,7 @@ def send_fcm_test(request, uuid=None):
     return Response({'status': 'success', 'message': 'FCM test message sent successfully'}, status=status.HTTP_200_OK)
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, IsAdminUser])
 def send_sms_test(request, phone_number=None):
     if not phone_number:
         return Response({'status': 'error', 'message': 'Phone number is required'}, status=status.HTTP_400_BAD_REQUEST)
