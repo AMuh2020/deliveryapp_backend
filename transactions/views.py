@@ -21,7 +21,7 @@ class TransactionViewSet(viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = TransactionSerializer
     queryset = Transaction.objects.all()
-
+    
     @action(detail=False, methods=['post'], url_path='init')
     def init_transaction(self, request):
         """Initialize a new transaction"""
@@ -88,7 +88,7 @@ class TransactionViewSet(viewsets.GenericViewSet):
             print('Error initializing transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=True, methods=['post'], url_path=r'verify/(?P<psp_reference>[^/]+)')
+    @action(detail=False, methods=['post'], url_path=r'(?P<psp_reference>[^/]+)/verify')
     def verify_transaction(self, request, psp_reference=None):
         """Verify the transaction with Paystack and update the order status"""
         print(f"Verifying transaction with reference: {psp_reference}")
@@ -121,7 +121,7 @@ class TransactionViewSet(viewsets.GenericViewSet):
             print('Error verifying transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=True, methods=['post'], url_path=r'cancel/(?P<psp_reference>[^/]+)')
+    @action(detail=False, methods=['post'], url_path=r'(?P<psp_reference>[^/]+)/cancel')
     def cancel_transaction(self, request, psp_reference=None):
         """Cancel a transaction"""
         try:
