@@ -21,8 +21,6 @@ class TransactionViewSet(viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
     serializer_class = TransactionSerializer
     queryset = Transaction.objects.all()
-    lookup_field = 'psp_reference'
-    lookup_value_regex = '[^/]+'  # Allow any characters except forward slash
 
     @action(detail=False, methods=['post'], url_path='init')
     def init_transaction(self, request):
@@ -90,7 +88,7 @@ class TransactionViewSet(viewsets.GenericViewSet):
             print('Error initializing transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=True, methods=['post'], url_path='verify')
+    @action(detail=True, methods=['post'], url_path=r'verify/(?P<psp_reference>[^/]+)')
     def verify_transaction(self, request, psp_reference=None):
         """Verify the transaction with Paystack and update the order status"""
         print(f"Verifying transaction with reference: {psp_reference}")
@@ -116,14 +114,14 @@ class TransactionViewSet(viewsets.GenericViewSet):
             if not response_data.get('status'):
                 return Response({'error': 'An error occurred while verifying the transaction'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             if response_data['data']['status'] == 'success':
-                return self._process_successful_payment(psp_reference, response_data['data']['id'])
+                return _process_successful_payment(psp_reference, response_data['data'])
             else:
                 return Response({'error': 'Transaction failed'}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             print('Error verifying transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    @action(detail=True, methods=['post'], url_path='cancel')
+    @action(detail=True, methods=['post'], url_path=r'cancel/(?P<psp_reference>[^/]+)')
     def cancel_transaction(self, request, psp_reference=None):
         """Cancel a transaction"""
         try:
@@ -136,35 +134,36 @@ class TransactionViewSet(viewsets.GenericViewSet):
         except Exception as e:
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    def _process_successful_payment(self, reference, paystack_id):
-        """Common logic for processing successful payments"""
-        try:
-            transaction = Transaction.objects.select_related('order').get(psp_reference=reference)
 
-            # Prevent duplicate processing
-            if transaction.status == Transaction.TransactionStatus.COMPLETED:
-                return Response({'message': 'Transaction already processed'}, status=status.HTTP_200_OK)
-            
-            # Update transaction
-            transaction.psp_transaction_id = paystack_id
-            transaction.status = Transaction.TransactionStatus.COMPLETED
-            transaction.save()
-            print(f"Transaction {transaction.id} marked as completed.")
-            
-            # Update order with fresh data from database
-            order = Order.objects.get(id=transaction.order.id)
-            order.status = Order.Status.PAID
-            order.payment_status = Order.PaymentStatus.PAID
-            order.save(update_fields=['status', 'payment_status'])
-            print(f"Order {order.id} status updated to 'PAID'.")
-            
-            return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)
-            
-        except Transaction.DoesNotExist:
-            return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
-            print(f'Error processing successful payment: {e}')
-            return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+def _process_successful_payment(reference, paystack_data):
+    """Common logic for processing successful payments"""
+    try:
+        transaction = Transaction.objects.select_related('order').get(psp_reference=reference)
+
+        # Prevent duplicate processing
+        if transaction.status == Transaction.TransactionStatus.COMPLETED:
+            return Response({'message': 'Transaction already processed'}, status=status.HTTP_200_OK)
+        
+        # Update transaction
+        transaction.psp_transaction_id = paystack_data['id']
+        transaction.status = Transaction.TransactionStatus.COMPLETED
+        transaction.save()
+        print(f"Transaction {transaction.id} marked as completed.")
+        
+        # Update order with fresh data from database
+        order = Order.objects.get(id=transaction.order.id)
+        order.status = Order.Status.PAID
+        order.payment_status = Order.PaymentStatus.PAID
+        order.save(update_fields=['status', 'payment_status'])
+        print(f"Order {order.id} status updated to 'PAID'.")
+        
+        return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)
+        
+    except Transaction.DoesNotExist:
+        return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        print(f'Error processing successful payment: {e}')
+        return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 # refund transaction
 class TransactionRefundView(generics.GenericAPIView):
@@ -214,6 +213,7 @@ class TransactionRefundView(generics.GenericAPIView):
             print(f'Error processing refund: {e}')
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+# TODO: Implement webhook processing
 # webhook to handle transaction updates from Paystack
 class TransactionWebhookView(APIView):
     permission_classes = []  # No auth needed for webhooks
@@ -228,9 +228,10 @@ class TransactionWebhookView(APIView):
         #     return Response({'error': 'Invalid signature'}, status=400)
         # TODO: Monitor webhook events
         event = data.get('event')
+        print(f"Received webhook event: {event}")
         if event == 'charge.success':
             reference = data['data']['reference']
-            return self._handle_successful_payment(reference, data)
+            return _process_successful_payment(reference, data)
         elif event == 'charge.failed':
             reference = data['data']['reference']
             return self._handle_failed_payment(reference, data)
@@ -254,13 +255,6 @@ class TransactionWebhookView(APIView):
         secret = settings.PAYSTACK_SECRET_KEY.encode('utf-8')
         return hmac.new(secret, payload, hashlib.sha256).hexdigest()
 
-    def _handle_successful_payment(self, reference, webhook_data):
-        """Handle successful payment from webhook"""
-        try:
-            return self._process_successful_payment(reference)
-        except Exception as e:
-            print(f"Webhook error processing payment: {e}")
-            return Response({'error': 'Processing failed'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
     def _handle_failed_payment(self, reference, webhook_data):
         """Handle failed payment from webhook"""
