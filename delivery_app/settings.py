@@ -259,19 +259,43 @@ CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Lagos'
 
 # PROD Security settings
-# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-# SESSION_COOKIE_SECURE = True
-# SESSION_COOKIE_HTTPONLY = True
-# USE_X_FORWARDED_HOST = True
-# # CSRF settings for secure cross-site request forgery protection
-# CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
-# CSRF_TRUSTED_ORIGINS = [
-#     'https://amalgbewa.com',
-#     'https://www.amalgbewa.com',
-#     'https://api.amalgbewa.com',
-#     # Add other trusted origins if applicable
-#     'http://192.168.68.52:3000',  # For local development
-# ]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+USE_X_FORWARDED_HOST = True
+# CSRF settings for secure cross-site request forgery protection
+CSRF_COOKIE_SECURE = True  # Use secure cookies for CSRF 
+CSRF_TRUSTED_ORIGINS = [
+    'https://amalgbewa.com',
+    'https://www.amalgbewa.com',
+    'https://api.amalgbewa.com',
+    # Add other trusted origins if applicable
+    'http://192.168.68.52:3000',  # For local development
+]
+
+# Logging configuration
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {
+            'level': 'DEBUG',
+            'class': 'logging.StreamHandler',
+        },
+    },
+    'loggers': {
+        '': {  # This is the root logger
+            'handlers': ['console'],
+            'level': 'DEBUG',
+            'propagate': True,
+        },
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': True,
+        },
+    },
+}
 
 # command for starting the server
 # DJANGO_SETTINGS_MODULE=delivery_app.settings daphne delivery_app.asgi:application -b 0.0.0.0 -p 8000
