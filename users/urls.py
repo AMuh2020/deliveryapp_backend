@@ -6,7 +6,8 @@ from .views import(
     SignOutView,
     CustomerProfileView,
     OTPView,
-    send_fcm_test
+    send_fcm_test,
+    send_sms_test
 )
 from rest_framework.routers import DefaultRouter
 
@@ -20,4 +21,5 @@ urlpatterns = [
     path('customer/sign-up/', CustomerSignUpView.as_view(), name='sign_up'),
     path('customer/profile/', CustomerProfileView.as_view(), name='customer_profile'),
     path('send-fcm-test/<str:uuid>/', send_fcm_test, name='send_fcm_test'),
+    path('send-sms-test/', send_sms_test, name='send_sms_test'),
 ] + router.urls
