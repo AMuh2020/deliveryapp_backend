@@ -1,14 +1,12 @@
-from django.urls import path
-from .views import TransactionInitView, TransactionVerifyView, TransactionCancelView, TransactionRefundView
+from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from .views import TransactionViewSet, TransactionRefundView, TransactionWebhookView
 
-# router = DefaultRouter()
-# router.register(r'transactions', TransactionView, basename='transactions')
-# urlpatterns = router.urls
+router = DefaultRouter()
+router.register(r'transactions', TransactionViewSet, basename='transaction')
 
 urlpatterns = [
-    path('transactions/init/', TransactionInitView.as_view(), name='transaction-init'),
-    path('transactions/<str:reference>/verify/', TransactionVerifyView.as_view(), name='transaction-verify'),
-    path('transactions/<str:reference>/cancel/', TransactionCancelView.as_view(), name='transaction-cancel'),
+    path('transactions/', include(router.urls)),
     path('transactions/<str:reference>/refund/', TransactionRefundView.as_view(), name='transaction-refund'),
+    path('transactions/webhook/', TransactionWebhookView.as_view(), name='transaction-webhook'),
 ]

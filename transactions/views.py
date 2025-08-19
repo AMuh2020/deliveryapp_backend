@@ -1,7 +1,8 @@
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status, generics
+from rest_framework import status, generics, viewsets
+from rest_framework.decorators import action
 from .models import Transaction
 from orders.models import Order
 import requests
@@ -9,14 +10,23 @@ from django.conf import settings
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
 from .serializers import TransactionSerializer
-from rest_framework.decorators import action
 from users.models import CustomerProfile
 from django.contrib.contenttypes.models import ContentType
 import uuid6
     
-class TransactionInitView(generics.GenericAPIView):
+class TransactionViewSet(viewsets.GenericViewSet):
+    """
+    ViewSet for handling transaction operations with custom actions
+    """
     permission_classes = [IsAuthenticated]
-    def post(self, request):
+    serializer_class = TransactionSerializer
+    queryset = Transaction.objects.all()
+    lookup_field = 'psp_reference'
+    lookup_value_regex = '[^/]+'  # Allow any characters except forward slash
+
+    @action(detail=False, methods=['post'], url_path='init')
+    def init_transaction(self, request):
+        """Initialize a new transaction"""
         order_id = request.data.get('order_id')
         print(f"Order ID: {order_id}")
         if not order_id:
@@ -79,34 +89,13 @@ class TransactionInitView(generics.GenericAPIView):
         except Exception as e:
             print('Error initializing transaction:', e)
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        
-class TransactionCancelView(generics.GenericAPIView):
-    permission_classes = [IsAuthenticated]
-    def cancel_transaction(self, request, pk=None):
-        reference = request.data.get('reference')
-        if not reference:
-            return Response({'error': 'Reference is required'}, status=status.HTTP_400_BAD_REQUEST)
-        try:
-            transaction = Transaction.objects.get(psp_reference=reference)
-            transaction.status = Transaction.TransactionStatus.CANCELLED
-            transaction.save()
-            return Response({'message': 'Transaction cancelled successfully'}, status=status.HTTP_200_OK)
-        except Transaction.DoesNotExist:
-            return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
-            return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
-# called after payment is successful, frontend will redirect to this url to verify the transaction
-class TransactionVerifyView(generics.GenericAPIView):
-    permission_classes = [IsAuthenticated]
-    serializer_class = TransactionSerializer
 
-    def post(self, request, reference=None):
-        """ Verify the transaction with Paystack and update the order status """
-        # reference = request.data.get('reference')
-        print(f"Verifying transaction with reference: {reference}")
+    @action(detail=True, methods=['post'], url_path='verify')
+    def verify_transaction(self, request, psp_reference=None):
+        """Verify the transaction with Paystack and update the order status"""
+        print(f"Verifying transaction with reference: {psp_reference}")
         try:
-            transaction = Transaction.objects.get(psp_reference=reference)
+            transaction = Transaction.objects.get(psp_reference=psp_reference)
         except Transaction.DoesNotExist:
             return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
         
@@ -116,7 +105,7 @@ class TransactionVerifyView(generics.GenericAPIView):
         
         try:
             response = requests.get(
-                url=f'https://api.paystack.co/transaction/verify/{reference}',
+                url=f'https://api.paystack.co/transaction/verify/{psp_reference}',
                 headers={
                     'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
                     'Content-Type': 'application/json'
@@ -127,12 +116,24 @@ class TransactionVerifyView(generics.GenericAPIView):
             if not response_data.get('status'):
                 return Response({'error': 'An error occurred while verifying the transaction'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             if response_data['data']['status'] == 'success':
-                
-                return self._process_successful_payment(reference, response_data['data']['id'])
+                return self._process_successful_payment(psp_reference, response_data['data']['id'])
             else:
                 return Response({'error': 'Transaction failed'}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
             print('Error verifying transaction:', e)
+            return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel_transaction(self, request, psp_reference=None):
+        """Cancel a transaction"""
+        try:
+            transaction = Transaction.objects.get(psp_reference=psp_reference)
+            transaction.status = Transaction.TransactionStatus.CANCELLED
+            transaction.save()
+            return Response({'message': 'Transaction cancelled successfully'}, status=status.HTTP_200_OK)
+        except Transaction.DoesNotExist:
+            return Response({'error': 'Transaction not found'}, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
             return Response({'error': f'An unexpected error occurred: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     def _process_successful_payment(self, reference, paystack_id):
@@ -170,6 +171,10 @@ class TransactionRefundView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request, pk=None):
+        return Response({'error': 'Refund functionality is not implemented yet'}, status=status.HTTP_501_NOT_IMPLEMENTED)
+
+        # TODO: ENABLE REFUNDS
+
         reference = request.data.get('reference')
         if not reference:
             return Response({'error': 'Reference is required'}, status=status.HTTP_400_BAD_REQUEST)
