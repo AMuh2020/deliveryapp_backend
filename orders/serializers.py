@@ -26,8 +26,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
             }
         return representation
 
+# TODO: split into separate serializers for each user type
 class OrderSerializer(serializers.ModelSerializer):
-    restuarant = RestaurantSerializer(read_only=True)
+    restaurant = RestaurantSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     delivery_address = AddressSerializer(read_only=True)
     driver_name = serializers.CharField(source='driver.user.get_full_name', read_only=True)
@@ -193,7 +194,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         ]
 
     def create(self, validated_data):
-        print(f"Creating order with data: {validated_data}")
+        # print(f"Creating order with data: {validated_data}")
         items_data = validated_data.pop('items')
         
         user = validated_data.pop('user')  # Assuming customer is a ForeignKey to User or CustomerProfile
@@ -202,7 +203,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         # validated_data['customer'] = user  # Set the customer field to the user
         # calcuulate total amount without delivery fee
         # set address
-        print(f"Delivery address ID: {validated_data['delivery_address']}")
+        # print(f"Delivery address ID: {validated_data['delivery_address']}")
         delivery_address = Address.objects.get(id=validated_data['delivery_address'].id)
         validated_data['delivery_address'] = delivery_address
         # validated_data['delivery_address'] = customer.address
@@ -211,7 +212,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         order.status = Order.Status.ORDER_CREATED  # Set initial status
 
         for item_data in items_data:
-            print(f"Going into {item_data}")
+            # print(f"Going into {item_data}")
             item_serializer = OrderItemCreateSerializer(data=item_data)
             item_serializer.is_valid(raise_exception=True)
             item_serializer.save(order=order)
@@ -225,6 +226,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         # prices, 500, 700, 1000
         if order.delivery_address:
             delivery_distance = order.get_distance()
+            print(f"Delivery distance: {delivery_distance}")
             if delivery_distance <= 2:
                 delivery_fee = 500
             elif delivery_distance <= 4:

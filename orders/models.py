@@ -74,8 +74,8 @@ class Order(models.Model):
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00) # fee that goes to driver
     service_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00) # Platform fee
     psp_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)  # Payment Service Provider fee
-    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2) # cost of the food/items
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2) # order total (subtotal) + all fees
+    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # cost of the food/items
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # order total (subtotal) + all fees
     status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING_PAYMENT)
     payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
@@ -119,7 +119,9 @@ class Order(models.Model):
 
     def get_distance(self):
         if self.delivery_address and self.restaurant:
-            return self.delivery_address.location.distance(self.restaurant.restaurant_address.location).km
+            print(f"DEBUG: Calculating distance for order {self.pk} from {self.delivery_address} to {self.restaurant.restaurant_address}")
+            print(f"DEBUG: Delivery address location: {self.delivery_address.location}, Restaurant address location: {self.restaurant.restaurant_address.location}")
+            return self.delivery_address.location.distance(self.restaurant.restaurant_address.location)
         return 0
 
 # This signal will be triggered before saving an Order instance

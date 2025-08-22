@@ -34,7 +34,7 @@ class TransactionViewSet(viewsets.GenericViewSet):
             order = Order.objects.get(id=order_id)
             print(f"Order found: {order}")
             user = request.user
-            amount = order.total_amount
+            amount = order.digital_payment_amount  # Use the digital payment amount
             customer_profile = CustomerProfile.objects.get(user=user)
             print(f'TOTAL COST: {amount}')
 
@@ -149,12 +149,13 @@ def _process_successful_payment(reference, paystack_data):
         transaction.status = Transaction.TransactionStatus.COMPLETED
         transaction.save()
         print(f"Transaction {transaction.id} marked as completed.")
-        
+        # print(f"Paystack data: {paystack_data}")
         # Update order with fresh data from database
         order = Order.objects.get(id=transaction.order.id)
         order.status = Order.Status.PAID
         order.payment_status = Order.PaymentStatus.PAID
-        order.save(update_fields=['status', 'payment_status'])
+        order.payment_method = paystack_data['channel']
+        order.save(update_fields=['status', 'payment_status', 'payment_method'])
         print(f"Order {order.id} status updated to 'PAID'.")
         
         return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)

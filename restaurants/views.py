@@ -8,7 +8,6 @@ from orders.serializers import OrderSerializer, OrderDetailSerializer
 from orders.models import Order
 from users.models import RestaurantStaffProfile
 from django.forms.models import model_to_dict
-from orders.services import assign_order_to_driver_service
 from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 from django.contrib.auth import get_user_model
 
