@@ -688,17 +688,36 @@ class DriverConsumer(AsyncWebsocketConsumer):
     # These methods handle messages sent FROM the server TO the driver app
 
     async def order_assignment_request(self, event):
+        # this is called in
+        # orders.services.assign_order_to_driver_service
         """
         Send order assignment request to driver (Phase 2 trigger)
         Expected payload structure from your flow:
         {
             "orderId": "o789",
-            "customerAddress": "123 Main St", 
-            "restaurantAddress": "456 Oak Ave",
+            "customerAddress": {
+                "street": "123 Main St",
+                "city": "Test City",
+                "state": "CA",
+                "postalCode": "12345",
+                "latitude": "37.7749",
+                "longitude": "-122.4194"
+            },
+            "restaurantName": "Testaurant",
+            "restaurantPhone": "987-654-3210",
+            "restaurantAddress": {
+                "street": "456 Oak Ave",
+                "city": "Food City",
+                "state": "CA",
+                "postalCode": "67890",
+                "latitude": "37.7749",
+                "longitude": "-122.4194"
+            },
             "pickupTimeEstimate": "10 min",
             "deliveryTimeEstimate": "25 min", 
             "payout": 15.00,
-            "orderDetails": {...}
+            "distance": "5.2 km",
+            "numberOfItems": 3
         }
         """
         await self.send(text_data=json.dumps({

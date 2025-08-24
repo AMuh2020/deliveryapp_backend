@@ -1,4 +1,4 @@
-from rest_framework.decorators import api_view, action
+from rest_framework.decorators import api_view, action, permission_classes
 from rest_framework.response import Response
 from rest_framework import status, viewsets
 from .models import Order, OrderItem, OrderItemChoices
@@ -6,7 +6,7 @@ from .serializers import OrderSerializer, OrderCreateSerializer, OrderItemSendSe
 # # from django.contrib.auth.models import User
 from rest_framework.views import APIView
 # from rest_framework.authtoken.models import Token
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from users.models import CustomerProfile, RestaurantStaffProfile, DriverProfile
 from restaurants.models import Restaurant
 from restaurants.serializers import RestaurantSerializer
@@ -57,7 +57,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         # Optionally, send a push notification or perform other actions here
         # send_push_message(order.user, "Your order has been created successfully!")
         data = OrderSerializer(order).data
-        print(f"Order data to be returned: {data}")
+        # print(f"Order data to be returned: {data}")
         return Response(data, status=status.HTTP_201_CREATED)
     
     @action(detail=True, methods=['post'], url_path='cancel')
@@ -133,6 +133,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
     
+    # this is checking in the websocket consumer, not via api
     # @action(detail=True, methods=['post'], url_path='complete')
     # def delivery_confirm_code(self, request, pk=None):
     #     """ Endpoint for delivery driver to confirm order delivery using a code.
@@ -153,3 +154,11 @@ class OrderViewSet(viewsets.ModelViewSet):
     #             return Response({'error': 'Invalid confirmation code'}, status=status.HTTP_400_BAD_REQUEST)
     #     except Order.DoesNotExist:
     #         return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+
+# endpoint to simulate a order being assigned to a delivery driver
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def simulate_assign_order(request, driver_id):
+    from .services import test_assign_order_to_driver
+    test_assign_order_to_driver(driver_id)
+    return Response({'message': 'Order assignment simulation triggered'}, status=status.HTTP_200_OK)

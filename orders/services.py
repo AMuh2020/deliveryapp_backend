@@ -24,7 +24,7 @@ def assign_order_to_driver_service(order_id):
         order = Order.objects.get(id=order_id)
         print(f'DEBUG: order status is {order.status}')
         # this function is first called during transition so its fine if status still pending
-        if order.status not in [Order.Status.PENDING_PAYMENT, Order.Status.PAID]:
+        if order.status not in [Order.Status.ACCEPTED, Order.Status.PENDING_PAYMENT, Order.Status.PAID]:
             print(f"Order {order_id} is not in paid status.")
             return False # Or raise an exception
 
@@ -66,26 +66,61 @@ def assign_order_to_driver_service(order_id):
         driver_group_name = f'driver_{driver_user_id}'
 
         try:
+            # {
+            #     "orderId": "o789",
+            #     "customerAddress": {
+            #         "street": "123 Main St",
+            #         "city": "Test City",
+            #         "state": "CA",
+            #         "postalCode": "12345",
+            #         "latitude": "37.7749",
+            #         "longitude": "-122.4194"
+            #     },
+            #     "restaurantName": "Testaurant",
+            #     "restaurantPhone": "987-654-3210",
+            #     "restaurantAddress": {
+            #         "street": "456 Oak Ave",
+            #         "city": "Food City",
+            #         "state": "CA",
+            #         "postalCode": "67890",
+            #         "latitude": "37.7749",
+            #         "longitude": "-122.4194"
+            #     },
+            #     "pickupTimeEstimate": "10 min",
+            #     "deliveryTimeEstimate": "25 min", 
+            #     "payout": 15.00,
+            #     "distance": "5.2 km",
+            #     "numberOfItems": 3
+            # }
             async_to_sync(channel_layer.group_send)(
                 driver_group_name,
                 {
                     "type": "order_assignment_request",
                     "payload": {
                         "orderId": str(order_id),
-                        "customerAddress": order.delivery_address.street_address if order.delivery_address else 'N/A',
-                        "restaurantAddress": order.restaurant.restaurant_address.street_address if order.restaurant and order.restaurant.restaurant_address else 'N/A',
+                        "customerAddress": {
+                            "street": order.delivery_address.street_address,
+                            "city": order.delivery_address.city,
+                            "state": order.delivery_address.state,
+                            "postalCode": order.delivery_address.postal_code,
+                            "latitude": order.delivery_address.latitude,
+                            "longitude": order.delivery_address.longitude
+                        },
+                        "restaurantName": order.restaurant.name,
+                        "restaurantPhone": order.restaurant.phone,
+                        "restaurantAddress": {
+                            "street": order.restaurant.restaurant_address.street_address,
+                            "city": order.restaurant.restaurant_address.city,
+                            "state": order.restaurant.restaurant_address.state,
+                            "postalCode": order.restaurant.restaurant_address.postal_code,
+                            "latitude": order.restaurant.restaurant_address.latitude,
+                            "longitude": order.restaurant.restaurant_address.longitude
+                        },
                         "pickupTimeEstimate": "10 min",  # You can calculate this based on distance
                         "deliveryTimeEstimate": "25 min",  # You can calculate this based on distance
                         "payout": float(order.delivery_fee),
-                        "orderDetails": {
-                            "orderId": str(order_id),
-                            "restaurantName": order.restaurant.name if order.restaurant else 'N/A',
-                            "customerName": order.customer.user.get_full_name() or order.customer.user.username,
-                            "items": [{"name": item.product_name, "quantity": item.quantity} for item in order.items.all()],
-                            "totalAmount": str(order.total_amount),
-                            "deliveryFee": str(order.delivery_fee),
-                            "specialInstructions": order.special_instructions or ''
-                        }
+                        "distance": "5.2 km", # You can calculate this based on actual distance
+                        "numberOfItems": len(order.items.all())
                     }
                 }
             )
@@ -105,3 +140,47 @@ def assign_order_to_driver_service(order_id):
         print(f"Error during order assignment for order {order_id}: {e}")
         # Log the error, maybe mark order as unassignable or re-queue
         return False
+
+# test driver assignment
+def test_assign_order_to_driver(driver_id):
+    # get the driver
+    driver = DriverProfile.objects.get(user__id=driver_id)
+    
+    # send a fake order
+    channel_layer = get_channel_layer()
+    try:
+        async_to_sync(channel_layer.group_send)(
+            f'driver_{driver.user.id}',
+            {
+                "type": "order_assignment_request",
+                "payload": {
+                    "orderId": "test123",
+                    "customerAddress": {
+                        "street": "123 Main St",
+                        "city": "Test City",
+                        "state": "CA",
+                        "postalCode": "12345",
+                        "latitude": 34.0522,
+                        "longitude": -118.2437
+                    },
+                    "restaurantName": "Testaurant",
+                    "restaurantPhone": "987-654-3210",
+                    "restaurantAddress": {
+                        "street": "456 Oak Ave",
+                        "city": "Food City",
+                        "state": "CA",
+                        "postalCode": "67890",
+                        "latitude": 34.0522,
+                        "longitude": -118.2437
+                    },
+                    "pickupTimeEstimate": "10 min",  # You can calculate this based on distance
+                    "deliveryTimeEstimate": "25 min",  # You can calculate this based on distance
+                    "payout": '15.00',
+                    "distance": "5.2 km", # You can calculate this based on actual distance
+                    "numberOfItems": 3
+                }
+            }
+        )
+        print(f"DEBUG: Test WS message sent to driver {driver} for test order.")
+    except Exception as e:
+        print(f"ERROR: Failed to send WS message to driver {driver}: {e}")
