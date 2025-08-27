@@ -107,7 +107,7 @@ def assign_order_to_driver_service(order_id):
                             "longitude": order.delivery_address.longitude
                         },
                         "restaurantName": order.restaurant.name,
-                        "restaurantPhone": order.restaurant.phone,
+                        "restaurantPhone": order.restaurant.phone_number,
                         "restaurantAddress": {
                             "street": order.restaurant.restaurant_address.street_address,
                             "city": order.restaurant.restaurant_address.city,
