@@ -19,7 +19,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy the actual application directory
 COPY deliveryapp_backend /app/
-COPY deliveryapp_backend/requirements.txt /app/
 
 RUN mkdir -p /app/staticfiles && \
     chown -R 777 /app/staticfiles
@@ -56,4 +55,4 @@ ENV GEOS_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgeos_c.so
 # RUN python deliveryapp_backend/manage.py migrate --noinput
 
 # Command to run the Django development server
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "delivery_app.asgi:application"]
+# CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "delivery_app.asgi:application"]
