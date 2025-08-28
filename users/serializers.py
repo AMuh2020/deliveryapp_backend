@@ -52,6 +52,24 @@ class RestaurantStaffProfileSerializer(serializers.ModelSerializer):
         model = RestaurantStaffProfile
         fields = ['restaurant', 'role', 'restaurant_name']
 
+class CustomerAccountManagementSerializer(serializers.ModelSerializer):
+    """
+    Serializer for customer account management - updating profile information
+    Note: fcm_token and phone_number cannot be changed through this endpoint
+    """
+    class Meta:
+        model = get_user_model()
+        fields = ['first_name', 'last_name','email']
+    
+    def update(self, instance, validated_data):
+        """
+        Update customer account information
+        """
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance
+
 class OTPSerializer(serializers.ModelSerializer):
     class Meta:
         model = OTP

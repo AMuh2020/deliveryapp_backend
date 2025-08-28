@@ -2,7 +2,7 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model, authenticate, login
 from rest_framework.authtoken.models import Token
-from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer, RestaurantStaffProfileSerializer, OTPSerializer
+from .serializers import SignInSerializer, SignInWithTokenSerializer ,CustomerSignUpSerializer, RestaurantStaffProfileSerializer, OTPSerializer, CustomerAccountManagementSerializer
 from locations.models import Address
 from locations.serializers import AddressSerializer
 from .models import RestaurantStaffProfile, CustomerProfile, OTP
@@ -193,6 +193,7 @@ class CustomerSignUpView(generics.GenericAPIView):
 
 class CustomerProfileView(generics.GenericAPIView):
     User = get_user_model()
+    permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
         user = request.user
@@ -222,6 +223,167 @@ class CustomerProfileView(generics.GenericAPIView):
             return Response(profile_data, status=status.HTTP_200_OK)
 
         return Response({'message': 'Profile not found for this user type'}, status=status.HTTP_404_NOT_FOUND)
+
+    def post(self, request, *args, **kwargs):
+        """
+        Handle customer account management - updating profile information only
+        """
+        user = request.user
+        
+        # Check if user is authenticated and is a customer
+        if not user.is_authenticated:
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        if user.user_type != 'customer':
+            return Response({'message': 'Only customers can use this endpoint'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Validate customer profile exists
+        try:
+            customer_profile = CustomerProfile.objects.get(user=user)
+        except CustomerProfile.DoesNotExist:
+            return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Serialize and validate the profile data
+        serializer = CustomerAccountManagementSerializer(instance=user, data=request.data, partial=True)
+        if serializer.is_valid():
+            updated_user = serializer.save()
+            
+            # Get updated addresses
+            addresses = Address.objects.filter(user=updated_user)
+            address_serializer = AddressSerializer(addresses, many=True)
+            
+            # Return updated profile data
+            profile_data = {
+                'id': updated_user.id,
+                'username': updated_user.username,
+                'email': updated_user.email,
+                'first_name': updated_user.first_name,
+                'last_name': updated_user.last_name,
+                'phone_number': updated_user.phone_number,
+                'user_type': updated_user.user_type,
+                'addresses': address_serializer.data,
+                'message': 'Account updated successfully'
+            }
+            
+            return Response(profile_data, status=status.HTTP_200_OK)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CustomerAddressView(generics.GenericAPIView):
+    """
+    API for customer address management - retrieve and delete addresses
+    """
+    permission_classes = [IsAuthenticated]
+    serializer_class = AddressSerializer
+
+    def get(self, request, *args, **kwargs):
+        """
+        Get all addresses for the authenticated customer
+        """
+        user = request.user
+        
+        # Check if user is authenticated and is a customer
+        if not user.is_authenticated:
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        if user.user_type != 'customer':
+            return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Get all addresses for the customer
+        addresses = Address.objects.filter(user=user)
+        serializer = AddressSerializer(addresses, many=True)
+        
+        return Response({
+            'addresses': serializer.data,
+            'count': addresses.count()
+        }, status=status.HTTP_200_OK)
+
+    def post(self, request, *args, **kwargs):
+        """
+        Create a new address for the authenticated customer
+        """
+        user = request.user
+        
+        # Check if user is authenticated and is a customer
+        if not user.is_authenticated:
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        if user.user_type != 'customer':
+            return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Create a new address for the authenticated user
+        serializer = AddressSerializer(data=request.data)
+        if serializer.is_valid():
+            address = serializer.save(user=user)
+            
+            # Get all addresses after creation
+            addresses = Address.objects.filter(user=user)
+            address_serializer = AddressSerializer(addresses, many=True)
+            
+            return Response({
+                'message': 'Address created successfully',
+                'created_address': AddressSerializer(address).data,
+                'addresses': address_serializer.data,
+                'count': addresses.count()
+            }, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, *args, **kwargs):
+        """
+        Delete a specific address belonging to the authenticated customer
+        """
+        user = request.user
+        
+        # Check if user is authenticated and is a customer
+        if not user.is_authenticated:
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        if user.user_type != 'customer':
+            return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Get the address ID from request data
+        address_id = request.data.get('address_id')
+        if not address_id:
+            return Response({'message': 'address_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            # Get the address belonging to the user
+            address = Address.objects.get(id=address_id, user=user)
+        except Address.DoesNotExist:
+            return Response({'message': 'Address not found or does not belong to you'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Check if this is the default address and if user has other addresses
+        if address.is_default:
+            other_addresses = Address.objects.filter(user=user).exclude(id=address_id)
+            if other_addresses.exists():
+                # Set another address as default before deleting this one
+                other_addresses.first().is_default = True
+                other_addresses.first().save()
+        
+        # Store address info for response
+        address_info = {
+            'id': address.id,
+            'address_name': address.address_name,
+            'street_address': address.street_address,
+            'city': address.city,
+            'state': address.state
+        }
+        
+        # Delete the address
+        address.delete()
+        
+        # Get updated addresses
+        remaining_addresses = Address.objects.filter(user=user)
+        address_serializer = AddressSerializer(remaining_addresses, many=True)
+        
+        return Response({
+            'message': 'Address deleted successfully',
+            'deleted_address': address_info,
+            'addresses': address_serializer.data,
+            'count': remaining_addresses.count()
+        }, status=status.HTTP_200_OK)
 
 
 # TODO: Driver sign up view
