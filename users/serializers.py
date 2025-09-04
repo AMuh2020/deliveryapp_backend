@@ -40,7 +40,8 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
             user_type=validated_data.get('user_type', 'customer'),
             first_name=validated_data.get('first_name', ''),
             last_name=validated_data.get('last_name', ''),
-            fcm_token=validated_data.get('fcm_token', '')
+            fcm_token=validated_data.get('fcm_token', ''),
+            is_test_customer=False # default to False
         )
         # # Create a customer profile if needed
         # CustomerProfile.objects.create(user=user)

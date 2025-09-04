@@ -21,16 +21,16 @@ class CustomUserAdmin(UserAdmin):
     # Add your custom fields to the search functionality
     search_fields = ('email', 'phone_number', 'first_name', 'last_name')
     # Add filters to the sidebar
-    list_filter = ('user_type', 'is_staff', 'is_superuser', 'is_active', 'groups')
+    list_filter = ('user_type', 'is_staff', 'is_superuser', 'is_active', 'groups','is_test_user')
 
     readonly_fields = ('created_at', 'updated_at', 'last_login', 'date_joined')
 
 
     # This defines the fields that appear in the user detail page and their grouping
     fieldsets = (
-        (None, {'fields': ('username', 'email','phone_number', 'password')}), # Use 'email' as the primary login field
-        (_('Personal info'), {'fields': ('first_name', 'last_name', 'fcm_token')}), # Add your custom fields here
-        (_('Permissions'), {'fields': ('is_active', 'is_staff', 'is_superuser', 'user_type', 'groups', 'user_permissions')}), # Add 'user_type'
+        (None, {'fields': ('username', 'email','phone_number', 'password')}),
+        (_('Personal info'), {'fields': ('first_name', 'last_name', 'fcm_token')}), 
+        (_('Permissions'), {'fields': ('is_active', 'is_test_user', 'is_staff', 'is_superuser', 'user_type', 'groups', 'user_permissions')}),
         (_('Important dates'), {'fields': ('last_login', 'date_joined', 'created_at', 'updated_at')}), # Add your custom date fields
     )
 
@@ -48,6 +48,12 @@ class CustomUserAdmin(UserAdmin):
     # This ensures many-to-many fields (like groups, user_permissions) use a nice horizontal filter widget
     filter_horizontal = ('groups', 'user_permissions')
 
+class OTPAdmin(admin.ModelAdmin):
+    list_display = ('id', 'phone_number', 'otp_code', 'status', 'created_at')
+    search_fields = ('phone_number', 'otp_code')
+    list_filter = ('status', 'created_at')
+    readonly_fields = ('created_at',)
+
 # --- Register your CustomUser model with your CustomUserAdmin ---
 admin.site.register(CustomUser, CustomUserAdmin)
 
@@ -55,4 +61,4 @@ admin.site.register(CustomUser, CustomUserAdmin)
 admin.site.register(RestaurantStaffProfile)
 admin.site.register(CustomerProfile)
 admin.site.register(DriverProfile)
-admin.site.register(OTP)
+admin.site.register(OTP, OTPAdmin)

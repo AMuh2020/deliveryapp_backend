@@ -118,7 +118,6 @@ class SignInWithTokenView(generics.GenericAPIView):
             'message': 'Sign in successful',
             'auth_token': token,
             'user_id': user.id,
-            # 'customer_id': customer_profile,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
@@ -219,6 +218,7 @@ class CustomerProfileView(generics.GenericAPIView):
                 'phone_number': user.phone_number,
                 'user_type': user.user_type,
                 'addresses': address_serializer.data,
+                'is_test_user': user.is_test_user,
             }
             return Response(profile_data, status=status.HTTP_200_OK)
 
@@ -430,21 +430,19 @@ class OTPView(viewsets.ViewSet):
         OTP.objects.create(
             otp_code=otp['otp_code'],
             # phone_number=data.phone_number,
-            phone_number='2347073703724',  # For testing, replace with actual phone number
+            phone_number='234' + otp['phone_number'],  # For testing, replace with actual phone number
         )
-        # for now stop here
-        # raise NotImplementedError("SMS sending functionality not implemented yet.")
         # send OTP function
         if not send_otp_code(otp['otp_code'], otp['phone_number']):
             # set status to failed to send
-            otp_obj = OTP.objects.get(phone_number='2347073703724', otp_code=otp['otp_code'])
+            otp_obj = OTP.objects.get(phone_number='234' + otp['phone_number'], otp_code=otp['otp_code'])
             otp_obj.status = OTP.OTPStatus.FAILED_TO_SEND
             otp_obj.save()
             print(f"Failed to send OTP code {otp['otp_code']} to phone number {otp['phone_number']}")
             return Response({'status': 'error', 'message': 'Failed to send OTP code'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         else:
             # set status to sent
-            otp_obj = OTP.objects.get(phone_number='2347073703724', otp_code=otp['otp_code'])
+            otp_obj = OTP.objects.get(phone_number='234' + otp['phone_number'], otp_code=otp['otp_code'])
             otp_obj.status = OTP.OTPStatus.SENT
             otp_obj.save()
             print(f"OTP code {otp['otp_code']} sent successfully to phone number {otp['phone_number']}")
@@ -463,7 +461,7 @@ class OTPView(viewsets.ViewSet):
         # get latest otp code related to phone_number.
         otp_obj = OTP.objects.get(
             # phone_number=otp['phone_number'],
-            phone_number='2347073703724',
+            phone_number='234' + otp['phone_number'],  # For testing, replace with actual phone number
             status=OTP.OTPStatus.SENT
         )
         print(f"DEBUG: OTP object retrieved: {otp_obj}")
@@ -472,7 +470,22 @@ class OTPView(viewsets.ViewSet):
         if otp['otp_code'] == otp_obj.otp_code and otp_obj.created_at >= timezone.now() - timezone.timedelta(minutes=10):
             print('successful verification')
             return Response({'message':'OTP verified successfully'}, status=status.HTTP_200_OK)
+        elif otp['otp_code'] == otp_obj.otp_code:
+            # correct code but timed out
+            # set status to verification failed
+            otp_obj.status = OTP.OTPStatus.VERIFICATION_FAILED
+            otp_obj.save()
+            print('OTP timed out')
+            return Response({'message':'OTP timed out, Request a new OTP'}, status=status.HTTP_400_BAD_REQUEST)
+        elif otp['otp_code'] != otp_obj.otp_code:
+            # incorrect code
+            print('Incorrect OTP code')
+            return Response({'message':'Incorrect OTP code'}, status=status.HTTP_400_BAD_REQUEST)
         else:
+            # any other case
+            # set status to verification failed
+            otp_obj.status = OTP.OTPStatus.VERIFICATION_FAILED
+            otp_obj.save()
             print('unsuccessful verification')
             return Response({'message':'Invalid OTP code'}, status=status.HTTP_400_BAD_REQUEST)
 

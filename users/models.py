@@ -89,6 +89,8 @@ class CustomUser(AbstractUser):
 
     objects = CustomUserManager()
 
+    is_test_user = models.BooleanField(default=False)  # To identify test users
+
     def __str__(self):
         if self.user_type == 'restaurant_staff' and self.email:
             return f"{self.email} ({self.user_type})"
@@ -101,6 +103,12 @@ class CustomerProfile(models.Model):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
     # address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, blank=True, related_name='customer_profile')
     # Loyalty points, etc.
+    # For future use, e.g., tracking order history, preferences
+    # For analytics, we can add fields like:
+    # number_of_orders = models.PositiveIntegerField(default=0)
+    # total_spent = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    # favorite_cuisines = models.ManyToManyField(Cuisine, blank=True)
+    # favorite_restaurants = models.ManyToManyField(Restaurant, blank=True, related_name='favorited_by_customers')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -168,6 +176,7 @@ class OTP(models.Model):
         FAILED_TO_SEND = 'FAILED_TO_SEND', 'Failed to Send'
         SENT = 'SENT', 'Sent'
         VERIFIED = 'VERIFIED', 'Verified'
+        VERIFICATION_FAILED = 'VERIFICATION_FAILED', 'Verification Failed'
     otp_code = models.CharField(max_length=4)
     phone_number = models.CharField(max_length=15)
     status = models.CharField(max_length=20, choices=OTPStatus.choices, default=OTPStatus.SENT)

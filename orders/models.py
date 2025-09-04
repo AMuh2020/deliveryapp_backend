@@ -113,6 +113,11 @@ class Order(models.Model):
     # Consider adding `scheduled_delivery_time` for future orders
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    # testing fields
+    is_test_order = models.BooleanField(default=False)
+    # TODO: add a test system
+
     # when status changes, do something like send notification to customer and driver
     def __str__(self):
         return f"Order {self.pk} - ({self.status})"

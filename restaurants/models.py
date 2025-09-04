@@ -58,6 +58,9 @@ class Restaurant(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # testing fields
+    is_test_restaurant = models.BooleanField(default=False)
+
     def __str__(self):
         return self.name
 
