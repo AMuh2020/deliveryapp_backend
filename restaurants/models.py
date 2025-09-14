@@ -26,7 +26,8 @@ class Restaurant(models.Model):
     restaurant_address = models.ForeignKey('locations.Address', on_delete=models.SET_NULL, related_name='restaurants', null=True) # ForeignKey to Address model
     cuisines = models.ManyToManyField(Cuisine, related_name='restaurants', blank=True) # Many-to-many relationship with Cuisine
     phone_number = models.CharField(max_length=15)
-    email = models.EmailField()
+    email = models.EmailField(default='', blank=True) # Contact email
+    # website = models.URLField(blank=True, null=True) # Optional website URL
     logo = models.ImageField(upload_to='restaurant_logos/', null=True, blank=True) # Logo image
     banner_image = models.ImageField(upload_to='restaurant_banners/', null=True, blank=True) # Banner for display
     delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)

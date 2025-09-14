@@ -20,7 +20,7 @@ class CustomUserManager(BaseUserManager):
             if not identifier:
                 raise ValueError('Users of type customer or driver must have a phone_number')
             # customers wont use username, so we generate one from phone_number and first name for uniqueness
-            gen_username = extra_fields['first_name'] + identifier[-4:]
+            gen_username = 'user_' + identifier
             # Normalize the phone number if needed (e.g., remove spaces, add country code prefix)
             user = self.model(username=gen_username, phone_number=identifier, user_type=user_type, **extra_fields)
         elif user_type == 'restaurant_staff':
