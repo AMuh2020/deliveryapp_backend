@@ -1,0 +1,242 @@
+/* Enhanced Order Admin Styles */
+
+/* Status badges styling */
+.status-badge {
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: white;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+/* Quick actions styling */
+.quick-actions a {
+    text-decoration: none;
+    padding: 2px 6px;
+    margin: 0 2px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.quick-actions a:hover {
+    opacity: 0.8;
+    text-decoration: underline;
+}
+
+/* Financial breakdown styling */
+.financial-summary {
+    background: #f8f9fa;
+    padding: 10px;
+    border-radius: 4px;
+    border-left: 4px solid #007bff;
+    margin: 5px 0;
+    font-family: monospace;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.financial-summary hr {
+    border: none;
+    border-top: 1px solid #dee2e6;
+    margin: 8px 0;
+}
+
+/* Enhanced table styling */
+.results table {
+    border-collapse: collapse;
+}
+
+.results tr:hover {
+    background-color: #f8f9fa;
+}
+
+.results th {
+    background-color: #e9ecef;
+    font-weight: 600;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    .results table {
+        font-size: 12px;
+    }
+    
+    .quick-actions a {
+        display: block;
+        margin: 1px 0;
+    }
+}
+
+/* Auto-refresh indicator */
+.auto-refresh-indicator {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    background: #28a745;
+    color: white;
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    z-index: 1000;
+    display: none;
+}
+
+/* Loading states */
+.updating {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+/* Order status specific styling */
+.order-row-delivered {
+    background-color: #f8fff8;
+}
+
+.order-row-cancelled {
+    background-color: #fff8f8;
+}
+
+.order-row-overdue {
+    background-color: #fff3cd;
+}
+
+/* Button styling for bulk actions */
+.button.bulk-action {
+    margin-right: 5px;
+    margin-bottom: 5px;
+}
+
+/* Enhanced fieldset styling */
+.fieldset {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    margin-bottom: 15px;
+}
+
+.fieldset h2 {
+    background: #f0f0f0;
+    margin: 0;
+    padding: 10px 15px;
+    border-bottom: 1px solid #ddd;
+    font-size: 14px;
+}
+
+.fieldset .form-row {
+    padding: 0 15px;
+}
+
+/* Collapse/expand animation */
+.collapse {
+    transition: max-height 0.3s ease-out;
+    overflow: hidden;
+}
+
+.collapse.show {
+    max-height: 1000px;
+}
+
+/* Order ID link styling */
+a[href*="orders_order"] {
+    font-weight: bold;
+    color: #007bff;
+    text-decoration: none;
+}
+
+a[href*="orders_order"]:hover {
+    color: #0056b3;
+    text-decoration: underline;
+}
+
+/* Driver assignment status */
+.driver-status-looking {
+    color: #fd7e14;
+    font-style: italic;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.6; }
+    100% { opacity: 1; }
+}
+
+/* Delivery time indicators */
+.delivery-time-delivered {
+    color: #28a745;
+    font-weight: bold;
+}
+
+.delivery-time-overdue {
+    color: #dc3545;
+    font-weight: bold;
+    animation: blink 1s infinite;
+}
+
+.delivery-time-estimated {
+    color: #007bff;
+}
+
+@keyframes blink {
+    0%, 50% { opacity: 1; }
+    51%, 100% { opacity: 0.5; }
+}
+
+/* Success/error message styling */
+.messagelist .success {
+    background: #d4edda;
+    border-color: #c3e6cb;
+    color: #155724;
+}
+
+.messagelist .error {
+    background: #f8d7da;
+    border-color: #f5c6cb;
+    color: #721c24;
+}
+
+/* Form styling improvements */
+.form-row .field-box {
+    margin-bottom: 10px;
+}
+
+.form-row label {
+    font-weight: 600;
+    color: #333;
+}
+
+/* Inline table styling */
+.inline-group .tabular tr.dynamic-form {
+    background: #f9f9f9;
+}
+
+.inline-group .tabular th {
+    background: #e9ecef;
+    font-weight: 600;
+}
+
+/* Action buttons container */
+.actions {
+    background: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+    padding: 10px;
+    margin-top: 10px;
+}
+
+.actions select {
+    margin-right: 10px;
+}
+
+/* Print styles */
+@media print {
+    .quick-actions,
+    .actions,
+    .breadcrumbs {
+        display: none;
+    }
+    
+    .results table {
+        font-size: 10px;
+    }
+}

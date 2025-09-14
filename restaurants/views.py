@@ -3,13 +3,14 @@ from .models import Restaurant, MenuCategory, MenuItem, MenuItemOption, OptionCh
 from .serializers import RestaurantSerializer, MenuCategorySerializer, MenuItemSerializer, MenuItemOptionSerializer, OptionChoiceSerializer, CuisineSerializer
 from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from orders.serializers import OrderSerializer, OrderDetailSerializer
 from orders.models import Order
 from users.models import RestaurantStaffProfile
 from django.forms.models import model_to_dict
 from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 from django.contrib.auth import get_user_model
+from .utils import duplicate_menu_items_to_restaurants
 
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
@@ -214,74 +215,69 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         # print(f"Orders for restaurant {restaurant.name}: {serializer.data}")
         return Response(serializer.data)
     
-    @action(detail=True, methods=['get', 'put', 'patch', 'delete'], url_path=r'orders/(?P<order_pk>\d+)', 
-            permission_classes=[IsAuthenticated, IsRestaurantStaff])
-    def order_detail(self, request, pk=None, order_pk=None):
-        restaurant = self.get_object() # This gets the Restaurant instance for the given pk
-        print(f"DEBUG: Processing request for Restaurant ID: {restaurant.id}")
+    @action(detail=True, methods=['post'], url_path='duplicate-menu', permission_classes=[IsAuthenticated, IsAdminUser])
+    def duplicate_menu(self, request, pk=None):
+        """
+        Duplicate menu items from this restaurant to other restaurants.
+        Admin-only endpoint for bulk menu management.
+        """
+        source_restaurant = self.get_object()
         
+        # Get parameters from request
+        target_restaurant_ids = request.data.get('target_restaurant_ids', [])
+        menu_item_ids = request.data.get('menu_item_ids')  # Optional
+        create_categories = request.data.get('create_categories', True)
+        
+        # Validation
+        if not target_restaurant_ids:
+            return Response(
+                {"error": "target_restaurant_ids is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Get target restaurants
+        target_restaurants = Restaurant.objects.filter(id__in=target_restaurant_ids)
+        if len(target_restaurants) != len(target_restaurant_ids):
+            missing_ids = set(target_restaurant_ids) - set(target_restaurants.values_list('id', flat=True))
+            return Response(
+                {"error": f"Restaurant(s) with ID(s) {list(missing_ids)} not found"}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Perform duplication
         try:
-            # Ensure the order belongs to this specific restaurant
-            order = Order.objects.get(pk=order_pk, restaurant=restaurant)
-        except Order.DoesNotExist:
-            return Response({"detail": "Order not found for this restaurant."}, status=status.HTTP_404_NOT_FOUND)
-
-        if request.method == 'GET':
-            serializer = OrderDetailSerializer(order, context={'request': request})
-            return Response(serializer.data)
-        
-        elif request.method == 'PUT':
-            # For PUT, typically all fields are sent. If status change logic is here, adapt similarly.
-            serializer = OrderDetailSerializer(order, data=request.data, context={'request': request})
-            serializer.is_valid(raise_exception=True)
-            serializer.save() # This will trigger pre_save for other status changes
-            return Response(serializer.data)
-        
-        elif request.method == 'PATCH' or request.method == 'PUT':
-            print(f"DEBUG: PATCH request data: {request.data}")
-            # --- Capture old status before applying partial update ---
-            old_status = order.status
+            results = duplicate_menu_items_to_restaurants(
+                source_restaurant=source_restaurant,
+                target_restaurants=target_restaurants,
+                menu_item_ids=menu_item_ids,
+                create_categories=create_categories
+            )
             
-            serializer = OrderDetailSerializer(order, data=request.data, partial=True, context={'request': request})
-            serializer.is_valid(raise_exception=True)
-            
-            # --- Save the order with updated data ---
-            serializer.save() # This updates the order instance and saves to DB
-
-            # since accepted is an intermediate state, we need to handle it
-            if order.status == Order.Status.ACCEPTED:
-                # switch to pending payment
-                order.status = Order.Status.PENDING_PAYMENT
-                order.save(update_fields=['status'])
-
-            # --- Conditional Trigger for Driver Assignment ---
-            # Check if the 'status' field was part of the PATCH request data
-            # AND if the new status is one that triggers assignment.
-            # AND if the status actually changed to avoid re-triggering.
-            
-            # We assume the PATCH request will include 'status': 'RESTAURANT_ACCEPTED' or 'PREPARING'
-            # and Order.OrderStatus.PENDING_RESTAURANT_ACCEPTANCE is the initial state.
-            
-            # Check if the status has changed AND it's a trigger status
-            # flow has been changed to accepted - pending payment - paid - assign driver
-            # this is no longer needed
-            print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
-            # if order.status != old_status and \
-            #    order.status in [Order.Status.PAID]:
+            if results['errors']:
+                return Response(
+                    {
+                        "status": "partial_success",
+                        "message": f"Duplicated {results['total_created']} items with some errors",
+                        "results": results['per_restaurant'],
+                        "errors": results['errors']
+                    },
+                    status=status.HTTP_207_MULTI_STATUS
+                )
+            else:
+                return Response(
+                    {
+                        "status": "success",
+                        "message": f"Successfully duplicated {results['total_created']} menu items to {len(target_restaurants)} restaurants",
+                        "results": results['per_restaurant']
+                    },
+                    status=status.HTTP_200_OK
+                )
                 
-            #     print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
-                
-            #     # Call the assignment service.
-            #     # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
-            #     # The @action decorated view is synchronous by default, so direct call is fine.
-            #     assign_order_to_driver_service(order.id)
-                
-
-            return Response(serializer.data)
-        
-        elif request.method == 'DELETE':
-            order.delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            return Response(
+                {"error": f"Duplication failed: {str(e)}"}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
     
     @action(detail=True, methods=['post'], url_path='fcm-tokens')
     def fcm_tokens(self, request, pk=None):

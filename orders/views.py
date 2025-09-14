@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from users.models import CustomerProfile, RestaurantStaffProfile, DriverProfile
 from restaurants.models import Restaurant
 from restaurants.serializers import RestaurantSerializer
+from restaurants.permissions import IsRestaurantStaffByPk
 from locations.models import Address
 
 class OrderViewSet(viewsets.ModelViewSet):
@@ -133,27 +134,76 @@ class OrderViewSet(viewsets.ModelViewSet):
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
     
-    # this is checking in the websocket consumer, not via api
-    # @action(detail=True, methods=['post'], url_path='complete')
-    # def delivery_confirm_code(self, request, pk=None):
-    #     """ Endpoint for delivery driver to confirm order delivery using a code.
-    #     """
-    #     try:
-    #         order = self.get_object()
-    #         code = request.data.get('code')
-    #         print(f"Received code for order {order.id}: {code}")
-    #         if not code:
-    #             return Response({'error': 'Code is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+# custom endpoint to get orders for a specific restaurant
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+@permission_classes([IsAuthenticated, IsRestaurantStaffByPk])
+def order_detail(request, pk=None, order_pk=None):
+    restaurant = Restaurant.objects.get(pk=pk) # This gets the Restaurant instance for the given pk
+    print(f"DEBUG: Processing request for Restaurant ID: {restaurant.id}")
+    
+    try:
+        # Ensure the order belongs to this specific restaurant
+        order = Order.objects.get(pk=order_pk, restaurant=restaurant)
+    except Order.DoesNotExist:
+        return Response({"detail": "Order not found for this restaurant."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        serializer = OrderDetailSerializer(order, context={'request': request})
+        return Response(serializer.data)
+    
+    # elif request.method == 'PUT':
+    #     # For PUT, typically all fields are sent. If status change logic is here, adapt similarly.
+    #     serializer = OrderDetailSerializer(order, data=request.data, context={'request': request})
+    #     serializer.is_valid(raise_exception=True)
+    #     serializer.save() # This will trigger pre_save for other status changes
+    #     return Response(serializer.data)
+    
+    elif request.method == 'PATCH':
+        print(f"DEBUG: PATCH request data: {request.data}")
+        # --- Capture old status before applying partial update ---
+        old_status = order.status
+        
+        serializer = OrderDetailSerializer(order, data=request.data, partial=True, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        
+        # --- Save the order with updated data ---
+        serializer.save() # This updates the order instance and saves to DB
+
+        # since accepted is an intermediate state, we need to handle it
+        if order.status == Order.Status.ACCEPTED:
+            # switch to pending payment
+            order.status = Order.Status.PENDING_PAYMENT
+            order.save(update_fields=['status'])
+
+        # --- Conditional Trigger for Driver Assignment ---
+        # Check if the 'status' field was part of the PATCH request data
+        # AND if the new status is one that triggers assignment.
+        # AND if the status actually changed to avoid re-triggering.
+        
+        # We assume the PATCH request will include 'status': 'RESTAURANT_ACCEPTED' or 'PREPARING'
+        # and Order.OrderStatus.PENDING_RESTAURANT_ACCEPTANCE is the initial state.
+        
+        # Check if the status has changed AND it's a trigger status
+        # flow has been changed to accepted - pending payment - paid - assign driver
+        # this is no longer needed
+        print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
+        # if order.status != old_status and \
+        #    order.status in [Order.Status.PAID]:
             
-    #         # Check if the code matches the order's delivery confirm code
-    #         if order.delivery_confirm_code == code:
-    #             order.status = 'delivered'
-    #             order.save(save_fields=['status'])
-    #             return Response({'message': 'Order delivery confirmed successfully'}, status=status.HTTP_200_OK)
-    #         else:
-    #             return Response({'error': 'Invalid confirmation code'}, status=status.HTTP_400_BAD_REQUEST)
-    #     except Order.DoesNotExist:
-    #         return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+        #     print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
+            
+        #     # Call the assignment service.
+        #     # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
+        #     # The @action decorated view is synchronous by default, so direct call is fine.
+        #     assign_order_to_driver_service(order.id)
+            
+
+        return Response(serializer.data)
+    
+    elif request.method == 'DELETE':
+        order.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 # endpoint to simulate a order being assigned to a delivery driver
 @api_view(['GET'])
