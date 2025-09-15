@@ -76,12 +76,6 @@ INSTALLED_APPS = [
 # User = get_user_model()
 
 
-
-# CORS_ALLOWED_ORIGINS = [
-#     "http://localhost:3000",
-#     "http://192.168.100.165:3000", # Your Next.js development server IP
-# ]
-
 CORS_ALLOW_METHODS = [
     "DELETE",
     "GET",
@@ -110,7 +104,7 @@ CORS_ALLOW_CREDENTIALS = True
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
-    "http://192.168.100.165:3000", # Your Next.js development server IP
+    "http://192.168.169.110:3000", # Your Next.js development server IP
     "https://amalgbewa.com",
     "https://www.amalgbewa.com",
     "https://api.amalgbewa.com",
