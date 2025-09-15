@@ -106,7 +106,15 @@ CORS_ALLOW_HEADERS = [
 # If you need to send credentials (cookies, HTTP auth headers)
 CORS_ALLOW_CREDENTIALS = True
 
-CORS_ALLOW_ALL_ORIGINS = True
+# CORS_ALLOW_ALL_ORIGINS = True
+
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://192.168.100.165:3000", # Your Next.js development server IP
+    "https://amalgbewa.com",
+    "https://www.amalgbewa.com",
+    "https://api.amalgbewa.com",
+]
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # For handling CORS
