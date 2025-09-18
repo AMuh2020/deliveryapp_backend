@@ -35,7 +35,7 @@ KUDISMS_API_KEY = os.environ.get('KUDISMS_API_KEY')
 # db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '0.0.0.0', '192.168.169.110', 'www.amalgbewa.com',
@@ -298,7 +298,7 @@ LOGGING = {
         'daphne.http_protocol': {  
             'handlers': ['console'],
             'level': 'WARNING',
-            'propagate': False,
+            'propagate': True,
         },
         'django': {
             'handlers': ['console'],
