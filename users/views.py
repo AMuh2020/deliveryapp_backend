@@ -53,7 +53,7 @@ class SignInView(generics.GenericAPIView):
         data = {
             'message': 'Sign in successful',
             'auth_token': token.key,
-            'id': user.id,
+            'user_id': user.id,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
@@ -184,7 +184,7 @@ class CustomerSignUpView(generics.GenericAPIView):
         return Response({
             'message': 'Customer sign up successful',
             'auth_token': token.key,
-            'id': user.id,
+            'user_id': user.id,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
