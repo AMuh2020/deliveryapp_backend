@@ -30,7 +30,7 @@ class SignInView(generics.GenericAPIView):
         fcm_token = serializer.validated_data.get('fcm_token')
         print(f"SIgn IN fcm_token: {fcm_token}")
         # print(f"Identifier: {identifier}, Password: {password}, User Type: {user_type}, FCM Token: {fcmtoken}")
-
+        # Authenticate user using custom backend
         user = authenticate(request, identifier=identifier, password=password, user_type=user_type)
 
         if user is None:
@@ -53,7 +53,7 @@ class SignInView(generics.GenericAPIView):
         data = {
             'message': 'Sign in successful',
             'auth_token': token.key,
-            'user_id': user.id,
+            'id': user.id,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
@@ -154,6 +154,9 @@ class SignOutView(generics.GenericAPIView):
     def post(self, request, *args, **kwargs):
         user = request.user
         if user.is_authenticated:
+            # Clear the FCM token on sign out
+            user.fcm_token = None
+            user.save()
             # Delete the token to log out the user
             Token.objects.filter(user=user).delete()
             return Response({'message': 'Successfully logged out'}, status=status.HTTP_200_OK)
@@ -181,7 +184,7 @@ class CustomerSignUpView(generics.GenericAPIView):
         return Response({
             'message': 'Customer sign up successful',
             'auth_token': token.key,
-            'user_id': user.id,
+            'id': user.id,
             'username': user.username,
             'email': user.email,
             'first_name': user.first_name,
