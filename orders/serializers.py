@@ -221,24 +221,32 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         print(f"Subtotal amount calculated: {subtotal_amount}")
         order.subtotal_amount = subtotal_amount
 
-        # dynamic distance calculations
-        # ranges, 2km, 4km, 6km
-        # prices, 500, 700, 1000
-        if order.delivery_address:
-            delivery_distance = order.get_distance()
-            print(f"Delivery distance: {delivery_distance}")
-            if delivery_distance <= 2:
-                delivery_fee = 500
-            elif delivery_distance <= 4:
-                delivery_fee = 700
-            else:
-                delivery_fee = 1000
+        # get the restaurant from the order
+        restaurant = order.restaurant
+        order.own_riders = restaurant.own_riders
+        if restaurant.own_riders:
+            delivery_fee = restaurant.delivery_fee
+            rider_cash_on_delivery = restaurant.rider_cash_on_delivery
         else:
-            delivery_fee = 500  # Placeholder for delivery fee calculation
+            # dynamic distance calculations
+            # ranges, 2km, 4km, 6km
+            # prices, 500, 700, 1000
+            if order.delivery_address:
+                delivery_distance = order.get_distance()
+                print(f"Delivery distance: {delivery_distance}")
+                if delivery_distance <= 2:
+                    delivery_fee = 500
+                elif delivery_distance <= 4:
+                    delivery_fee = 700
+                else:
+                    delivery_fee = 1000
+            else:
+                delivery_fee = 500  # Placeholder for delivery fee calculation
+            rider_cash_on_delivery = True  # since we dont have a driver yet, all orders will be cash on delivery
         order.delivery_fee = delivery_fee
 
         # TODO: ALL orders will be cash on delivery until driver app is online
-        order.driver_cash_on_delivery = True  # Set cash on delivery for now
+        order.driver_cash_on_delivery = rider_cash_on_delivery
 
 
         # the fee the platform charges

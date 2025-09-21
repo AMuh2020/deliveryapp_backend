@@ -93,6 +93,9 @@ class Order(models.Model):
     # discount fields
     discount = models.ForeignKey('discounts.Discount', on_delete=models.SET_NULL, null=True, blank=True)
     discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+
+    # restaurant own riders/dispatch
+    own_riders = models.BooleanField(default=False) # in restaurant model
     
     # proof_of_delivery_image = models.ImageField(upload_to='pod_images/', null=True, blank=True)
     delivery_confirm_code = models.CharField(max_length=4, null=True, blank=True)  # Code for driver to confirm delivery
@@ -155,13 +158,18 @@ def status_change_notification(sender, instance, **kwargs):
                 # restaurant_order_acceptance_timer.cancel(instance.pk)
                 # if paid, update the paid_at timestamp and start looking_for_driver_timeout
                 instance.paid_at = timezone.now()
-                # start the timer for looking for a driver
-                print(f"Starting looking for driver timer for order {instance.pk}")
-                restaurant_timer, looking_timer, driver_timer = get_tasks()
-                looking_timer.delay(instance.pk)
-                # Call the service to assign a driver, this starts the driver assignment process
-                from .services import assign_order_to_driver_service
-                assign_order_to_driver_service(instance.pk)  
+                if instance.restaurant and instance.restaurant.own_riders:
+                    print(f"Restaurant {instance.restaurant.name} has own riders, skipping driver assignment.")
+                    # maybe notify restaurant to assign their own driver?
+                    # TODO: implement restaurant own driver assignment later
+                else:
+                    # start the timer for looking for a driver
+                    print(f"Starting looking for driver timer for order {instance.pk}")
+                    restaurant_timer, looking_timer, driver_timer = get_tasks()
+                    looking_timer.delay(instance.pk)
+                    # Call the service to assign a driver, this starts the driver assignment process
+                    from .services import assign_order_to_driver_service
+                    assign_order_to_driver_service(instance.pk)
             elif instance.status == Order.Status.ACCEPTED:
                 instance.accepted_at = timezone.now()
             elif instance.status == Order.Status.ASSIGNED:
