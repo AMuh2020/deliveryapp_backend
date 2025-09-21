@@ -15,6 +15,7 @@ from django.db.models import Q
 
 import requests
 from django.conf import settings
+from .serializers_staff import RestaurantStaffUserSerializer, PasswordChangeSerializer
 
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
@@ -236,69 +237,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         # print(f"Orders for restaurant {restaurant.name}: {serializer.data}")
         return Response(serializer.data)
     
-    @action(detail=True, methods=['post'], url_path='duplicate-menu', permission_classes=[IsAuthenticated, IsAdminUser])
-    def duplicate_menu(self, request, pk=None):
-        """
-        Duplicate menu items from this restaurant to other restaurants.
-        Admin-only endpoint for bulk menu management.
-        """
-        source_restaurant = self.get_object()
-        
-        # Get parameters from request
-        target_restaurant_ids = request.data.get('target_restaurant_ids', [])
-        menu_item_ids = request.data.get('menu_item_ids')  # Optional
-        create_categories = request.data.get('create_categories', True)
-        
-        # Validation
-        if not target_restaurant_ids:
-            return Response(
-                {"error": "target_restaurant_ids is required"}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Get target restaurants
-        target_restaurants = Restaurant.objects.filter(id__in=target_restaurant_ids)
-        if len(target_restaurants) != len(target_restaurant_ids):
-            missing_ids = set(target_restaurant_ids) - set(target_restaurants.values_list('id', flat=True))
-            return Response(
-                {"error": f"Restaurant(s) with ID(s) {list(missing_ids)} not found"}, 
-                status=status.HTTP_404_NOT_FOUND
-            )
-        
-        # Perform duplication
-        try:
-            results = duplicate_menu_items_to_restaurants(
-                source_restaurant=source_restaurant,
-                target_restaurants=target_restaurants,
-                menu_item_ids=menu_item_ids,
-                create_categories=create_categories
-            )
-            
-            if results['errors']:
-                return Response(
-                    {
-                        "status": "partial_success",
-                        "message": f"Duplicated {results['total_created']} items with some errors",
-                        "results": results['per_restaurant'],
-                        "errors": results['errors']
-                    },
-                    status=status.HTTP_207_MULTI_STATUS
-                )
-            else:
-                return Response(
-                    {
-                        "status": "success",
-                        "message": f"Successfully duplicated {results['total_created']} menu items to {len(target_restaurants)} restaurants",
-                        "results": results['per_restaurant']
-                    },
-                    status=status.HTTP_200_OK
-                )
-                
-        except Exception as e:
-            return Response(
-                {"error": f"Duplication failed: {str(e)}"}, 
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+    # endpoints to manage restaurant staff
+    
     
     @action(detail=True, methods=['post'], url_path='fcm-tokens')
     def fcm_tokens(self, request, pk=None):
@@ -313,6 +253,143 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         user.save()
 
         return Response({"message": "FCM token registered successfully"}, status=status.HTTP_200_OK)
+    
+    # Restaurant staff management actions
+    @action(detail=True, methods=['get'], url_path='staff', permission_classes=[IsAuthenticated, IsRestaurantStaff])
+    def list_staff(self, request, pk=None):
+        """List all staff accounts for this restaurant"""
+        restaurant = self.get_object()
+        
+        # Check if user is a manager
+        try:
+            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            if user_profile.role != 'manager' and not request.user.is_superuser:
+                return Response({"error": "Only restaurant managers can view staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        except RestaurantStaffProfile.DoesNotExist:
+            if not request.user.is_superuser:
+                return Response({"error": "You do not have permission to view staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        
+        # Get all staff profiles for this restaurant
+        staff_profiles = RestaurantStaffProfile.objects.filter(restaurant=restaurant).select_related('user')
+        
+        # Get user data
+        staff_users = [profile.user for profile in staff_profiles]
+        serializer = RestaurantStaffUserSerializer(staff_users, many=True)
+        
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'], url_path='staff', permission_classes=[IsAuthenticated, IsRestaurantStaff])
+    def add_staff(self, request, pk=None):
+        """Create a new staff account for this restaurant"""
+        restaurant = self.get_object()
+        
+        # Check if user is a manager
+        try:
+            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            if user_profile.role != 'manager' and not request.user.is_superuser:
+                return Response({"error": "Only restaurant managers can create staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        except RestaurantStaffProfile.DoesNotExist:
+            if not request.user.is_superuser:
+                return Response({"error": "You do not have permission to create staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        
+        # Add restaurant_id to request data
+        data = request.data.copy()
+        data['restaurant_id'] = restaurant.id
+        
+        # Create new staff account
+        serializer = RestaurantStaffUserSerializer(data=data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=True, methods=['get', 'put', 'delete'], url_path='staff/(?P<user_id>[^/.]+)', 
+           permission_classes=[IsAuthenticated, IsRestaurantStaff])
+    def manage_staff(self, request, pk=None, user_id=None):
+        """Manage a specific staff account (get details, update, or delete)"""
+        restaurant = self.get_object()
+        
+        # Check if user is a manager
+        try:
+            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            if user_profile.role != 'manager' and not request.user.is_superuser:
+                return Response({"error": "Only restaurant managers can manage staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        except RestaurantStaffProfile.DoesNotExist:
+            if not request.user.is_superuser:
+                return Response({"error": "You do not have permission to manage staff accounts"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+                
+        # Get the target staff user
+        User = get_user_model()
+        try:
+            staff_user = User.objects.get(id=user_id)
+            # Verify this user is a staff of this restaurant
+            RestaurantStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
+        except (User.DoesNotExist, RestaurantStaffProfile.DoesNotExist):
+            return Response({"error": "Staff account not found for this restaurant"}, 
+                           status=status.HTTP_404_NOT_FOUND)
+        
+        if request.method == 'GET':
+            # Get staff details
+            serializer = RestaurantStaffUserSerializer(staff_user)
+            return Response(serializer.data)
+            
+        elif request.method == 'PUT':
+            # Update staff details (except password)
+            data = {k: v for k, v in request.data.items() if k != 'password'}
+            serializer = RestaurantStaffUserSerializer(staff_user, data=data, partial=True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        elif request.method == 'DELETE':
+            # Delete staff account
+            staff_user.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+    
+    @action(detail=True, methods=['post'], url_path='staff/(?P<user_id>[^/.]+)/change-password', 
+           permission_classes=[IsAuthenticated, IsRestaurantStaff])
+    def change_staff_password(self, request, pk=None, user_id=None):
+        """Change a staff member's password"""
+        restaurant = self.get_object()
+        
+        # Check if user is a manager or the staff member themselves
+        is_self_update = request.user.id == user_id
+        try:
+            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            if user_profile.role != 'manager' and not is_self_update and not request.user.is_superuser:
+                return Response({"error": "Only restaurant managers can change staff passwords"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        except RestaurantStaffProfile.DoesNotExist:
+            if not request.user.is_superuser:
+                return Response({"error": "You do not have permission to change staff passwords"}, 
+                               status=status.HTTP_403_FORBIDDEN)
+        
+        # Get the target staff user
+        User = get_user_model()
+        try:
+            staff_user = User.objects.get(id=user_id)
+            # Verify this user is a staff of this restaurant
+            RestaurantStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
+        except (User.DoesNotExist, RestaurantStaffProfile.DoesNotExist):
+            return Response({"error": "Staff account not found for this restaurant"}, 
+                           status=status.HTTP_404_NOT_FOUND)
+        
+        # Validate and change password
+        serializer = PasswordChangeSerializer(data=request.data)
+        if serializer.is_valid():
+            staff_user.set_password(serializer.validated_data['new_password'])
+            staff_user.save()
+            return Response({"message": "Password changed successfully"})
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(['GET'])
