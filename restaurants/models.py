@@ -34,7 +34,12 @@ class Restaurant(models.Model):
     min_order_value = models.DecimalField(max_digits=6, decimal_places=2, default=0.00, blank=True, null=True) # Optional minimum for order
     average_delivery_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # E.g., 30-45 minutes
     is_active = models.BooleanField(default=True) # For admin to enable/disable restaurant
-    
+
+
+    # account details for payouts
+    account_number = models.CharField(max_length=20, null=True, blank=True) # For payouts
+    bank_name = models.CharField(max_length=100, null=True, blank=True) # For payouts
+    bank_code = models.CharField(max_length=10, null=True, blank=True) # For payouts
     # paystack recipient code for payouts
     paystack_recipient_code = models.CharField(max_length=255, null=True, blank=True) # For Paystack integration
     
@@ -48,9 +53,10 @@ class Restaurant(models.Model):
     # preparation_time_minutes = models.PositiveSmallIntegerField(null=True, blank=True) # Average prep time for orders
 
     # TODO: restaurant own riders/dispatch
-    # own_riders = models.BooleanField(default=False)
+    own_riders = models.BooleanField(default=False)
     # not too sure about this one, maybe they can use my more dynamic pricing
-    # delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
+    delivery_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)
+    rider_cash_on_delivery = models.BooleanField(default=False) # Enable/disable cash on delivery
 
     # Timings (simple for MVP, consider a separate model for complex schedules)
     opening_time = models.TimeField()
