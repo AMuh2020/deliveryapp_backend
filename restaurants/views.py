@@ -11,6 +11,10 @@ from django.forms.models import model_to_dict
 from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 from django.contrib.auth import get_user_model
 from .utils import duplicate_menu_items_to_restaurants
+from django.db.models import Q
+
+import requests
+from django.conf import settings
 
 class RestaurantViewSet(viewsets.ModelViewSet):
     queryset = Restaurant.objects.all()
@@ -24,7 +28,6 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         
         if query:
             # Search across multiple fields
-            from django.db.models import Q
             queryset = queryset.filter(
                 Q(name__icontains=query) |
                 Q(description__icontains=query) |
@@ -43,6 +46,24 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         print(f"Request user: {request.user}")
         print(f"List of restaurants: {len(serializer.data)} results")
         return Response(serializer.data)
+
+    # endpoint for restaurant staff to manage their restaurant
+    def update(self, request, *args, **kwargs):
+        """Restrict restaurant updates to their staff only"""
+        restaurant = self.get_object()
+        if not request.user.is_authenticated:
+            return Response(
+                {"detail": "Authentication credentials were not provided."}, 
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+        try:
+            RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+        except RestaurantStaffProfile.DoesNotExist:
+            return Response(
+                {"detail": "You do not have permission to perform this action."}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        return super().update(request, *args, **kwargs)
     
     @permission_classes([IsAuthenticated])
     def destroy(self, request, *args, **kwargs):
@@ -300,3 +321,25 @@ def cuisines_list(request):
     cuisines = Cuisine.objects.all()
     serializer = CuisineSerializer(cuisines, many=True)
     return Response(serializer.data)
+
+# might not be needed as only admins can set up restaurant payout details
+# @api_view(['GET'])
+# def list_banks(request):
+#     """
+#     List all banks for the restaurant payout setup.
+#     gets the banks from paystack api
+#     curl https://api.paystack.co/bank?currency=NGN
+#     -H "Authorization: Bearer YOUR_SECRET_KEY"
+#     -X GET
+#     """
+    
+
+#     url = "https://api.paystack.co/bank"
+#     headers = {
+#         "Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}"
+#     }
+#     response = requests.get(url, headers=headers)
+#     response.raise_for_status()
+#     data = response.json()
+#     print(f"List of banks: {data}")
+#     return Response(data)
