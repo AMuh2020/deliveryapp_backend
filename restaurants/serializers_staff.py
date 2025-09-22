@@ -25,7 +25,13 @@ class RestaurantStaffUserSerializer(serializers.ModelSerializer):
         """Create a new restaurant staff user with profile"""
         restaurant_id = validated_data.pop('restaurant_id')
         role = validated_data.pop('role', 'staff')
-        
+
+        # add the fields that are required for creating a user but missing here
+        if 'username' not in validated_data:
+            validated_data['username'] = validated_data['email']
+        if 'phone_number' not in validated_data:
+            # random stuff thats unique == 15 chars
+            validated_data['phone_number'] = restaurant_id + validated_data['email'][:5] + '12345'        
         # Create user with restaurant_staff type
         validated_data['user_type'] = 'restaurant_staff'
         user = User.objects.create_user(
