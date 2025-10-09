@@ -16,9 +16,9 @@ class DriverConsumer(AsyncWebsocketConsumer):
     driver_profile = None
 
     async def connect(self):
-        print('Connecting driver consumer...')
+        print('WEBSOCKET DEBUG: Connecting driver consumer...')
         if not self.scope["user"].is_authenticated:
-            print("WebSocket connection refused: User not authenticated.")
+            print("WEBSOCKET ERROR: WebSocket connection refused: User not authenticated.")
             await self.close(code=1008)
             return
 
@@ -28,16 +28,16 @@ class DriverConsumer(AsyncWebsocketConsumer):
         try:
             self.driver_profile = await self._get_driver_profile(self.user)
             if not self.driver_profile:
-                print(f"WebSocket connection refused: Driver profile not found for user ID {self.user.id}.")
+                print(f"WEBSOCKET ERROR: WebSocket connection refused: Driver profile not found for user ID {self.user.id}.")
                 await self.close(code=1008)
                 return
         except Exception as e:
-            print(f"Error retrieving driver profile for user {self.user.id}: {e}")
+            print(f"WEBSOCKET ERROR: Error retrieving driver profile for user {self.user.id}: {e}")
             await self.close(code=1011)
             return
-        print(f"WebSocket connection established for driver: {self.user.username} (ID: {self.driver_id})")
+        print(f"WEBSOCKET DEBUG: WebSocket connection established for driver: {self.user.username} (ID: {self.driver_id})")
         self.driver_group_name = f'driver_{self.driver_id}'
-        print(f"Driver group name set to: {self.driver_group_name}")
+        print(f"WEBSOCKET DEBUG: Driver group name set to: {self.driver_group_name}")
         await self.channel_layer.group_add(self.driver_group_name, self.channel_name)
         await self.accept()
 
@@ -47,7 +47,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, close_code):
         if self.user and self.user.is_authenticated and self.driver_profile:
             # handle disconnection
-            print(f"WebSocket disconnected for driver: {self.user.username} with code: {close_code}")
+            print(f"WEBSOCKET DEBUG: WebSocket disconnected for driver: {self.user.username} with code: {close_code}")
             if self.driver_group_name:
                 await self.channel_layer.group_discard(self.driver_group_name, self.channel_name)
             # TODO: confirm this logic here, needs fixing
@@ -55,13 +55,13 @@ class DriverConsumer(AsyncWebsocketConsumer):
             if self.driver_profile.driver_status != DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
                 await self._update_driver_status(DriverProfile.DriverStatus.OFFLINE)
             else:
-                print(f"Driver {self.user.username} is currently on assignment, not changing status to offline.")
+                print(f"WEBSOCKET DEBUG: Driver {self.user.username} is currently on assignment, not changing status to offline.")
         else:
-            print(f"WebSocket disconnected with code: {close_code} (User not authenticated or profile not set)")
+            print(f"WEBSOCKET DEBUG: WebSocket disconnected with code: {close_code} (User not authenticated or profile not set)")
 
     async def receive(self, text_data):
         if not self.user or not self.user.is_authenticated or not self.driver_profile:
-            print("Received message from unauthenticated connection. Closing.")
+            print("WEBSOCKET ERROR: Received message from unauthenticated connection. Closing.")
             await self.close(code=1008)
             return
 
@@ -71,7 +71,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             payload = data.get('payload', {})
             request_id = data.get('requestId')
 
-            print(f"Driver {self.user.username} sent: {message_type}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} sent: {message_type}")
 
             # Route message based on type
             if message_type == 'DRIVER_LOCATION_UPDATE':
@@ -87,12 +87,12 @@ class DriverConsumer(AsyncWebsocketConsumer):
             elif message_type == 'DRIVER_STATUS_UPDATE':
                 await self._handle_status_update(payload, request_id)
             else:
-                print(f"Unknown message type: {message_type}")
+                print(f"WEBSOCKET ERROR: Unknown message type: {message_type}")
 
         except json.JSONDecodeError:
-            print("Invalid JSON received")
+            print("WEBSOCKET ERROR: Invalid JSON received")
         except Exception as e:
-            print(f"Error processing message: {e}")
+            print(f"WEBSOCKET ERROR: Error processing message: {e}")
 
     # ==================== PHASE 1: INITIAL CONNECTION ====================
     # Handle driver app startup and state restoration
@@ -107,13 +107,13 @@ class DriverConsumer(AsyncWebsocketConsumer):
         4. If no: Set driver to AVAILABLE and notify frontend
         """
         driver_status = await self._get_driver_status()
-        print(f"Driver status retrieved: {driver_status}")
+        print(f"WEBSOCKET DEBUG: Driver status retrieved: {driver_status}")
 
         if driver_status['status'] == DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
             # Scenario 1: Driver was on assignment - restore status
             # get order details and send to driver
             order_details = await self._get_order_details(driver_status['orderId'])
-            print(f'Order details for restoration: {order_details}')
+            print(f'WEBSOCKET DEBUG: Order details for restoration: {order_details}')
             await self._restore_driver_status(driver_status, order_details)
         else:
             # Scenario 2: Driver was offline/available - set to available
@@ -133,7 +133,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         from orders.models import Order
         
         try:
-            print(f"Fetching status for driver {self.user.username} (ID: {self.user.id})")
+            print(f"WEBSOCKET DEBUG: Fetching status for driver {self.user.username} (ID: {self.user.id})")
             driver = DriverProfile.objects.select_related('user').get(user=self.user)
             
             # Check if driver is in active delivery state
@@ -159,7 +159,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             }
             
         except Exception as e:
-            print(f"Error getting driver state: {e}")
+            print(f"WEBSOCKET ERROR: Error getting driver state: {e}")
             return {'status': DriverProfile.DriverStatus.AVAILABLE, 'driverId': str(self.user.id)}
 
     def _map_order_status_to_phase(self, order_status):
@@ -183,7 +183,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             "phase": driver_status.get('phase', DriverProfile.AssignmentPhase.ASSIGNED),
             "payload": order_details
         }))
-        print(f"Restored driver {self.user.username} to ON_ASSIGNMENT status")
+        print(f"WEBSOCKET DEBUG: Restored driver {self.user.username} to ON_ASSIGNMENT status")
 
 
     async def _set_driver_available(self):
@@ -196,7 +196,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
                 "status": DriverProfile.DriverStatus.AVAILABLE
             }
         }))
-        print(f"Set driver {self.user.username} to AVAILABLE")
+        print(f"WEBSOCKET DEBUG: Set driver {self.user.username} to AVAILABLE")
 
     # ==================== MESSAGE HANDLERS ====================
     # These handle incoming messages from the driver app during different phases
@@ -219,7 +219,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             # Broadcast location update to customers tracking this driver
             await self._broadcast_location_to_customers(latitude, longitude)
             
-            print(f"Location updated for driver {self.user.username}: {latitude}, {longitude}")
+            print(f"WEBSOCKET DEBUG: Location updated for driver {self.user.username}: {latitude}, {longitude}")
 
     async def _broadcast_location_to_customers(self, latitude, longitude):
         """
@@ -229,7 +229,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         2. Send location update to the customer's WebSocket group
         """
         customer_id = await self._get_customer_tracking_driver()
-        print(f"Customer ID for tracking: {customer_id}")
+        print(f"WEBSOCKET DEBUG: Customer ID for tracking: {customer_id}")
         # order
         
         
@@ -251,7 +251,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
                     'payload': location_payload
                 }
             )
-            print(f"Broadcasted location update to customer group {customer_group}: {location_payload}")
+            print(f"WEBSOCKET DEBUG: Broadcasted location update to customer group {customer_group}: {location_payload}")
 
     @sync_to_async
     def _get_customer_tracking_driver(self):
@@ -272,7 +272,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             return None
             
         except Exception as e:
-            print(f"Error getting customer tracking driver: {e}")
+            print(f"WEBSOCKET ERROR: Error getting customer tracking driver: {e}")
             return None
 
     async def _handle_order_acceptance(self, payload, request_id):
@@ -293,20 +293,20 @@ class DriverConsumer(AsyncWebsocketConsumer):
             return
             
         success = await self._accept_order(order_id)
-        print(f"Driver {self.user.username} accepting order {order_id}: success={success}")
+        print(f"WEBSOCKET DEBUG: Driver {self.user.username} accepting order {order_id}: success={success}")
         if success:
             await self._send_ack_success(request_id, "Order accepted successfully")
 
             # Send order details back to driver after acceptance
             order_details = await self._get_order_details(order_id)
-            print(f"Order details for accepted order {order_id}: {order_details}")
+            print(f"WEBSOCKET DEBUG: Order details for accepted order {order_id}: {order_details}")
             await self.send(text_data=json.dumps({
                 "messageType": "ORDER_ACCEPTED_DETAILS",
                 "payload": order_details
             }))
 
             await self._send_status_update(DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT, DriverProfile.AssignmentPhase.ASSIGNED)
-            print(f"Driver {self.user.username} accepted order {order_id}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} accepted order {order_id}")
         else:
             await self._send_ack_error(request_id, "Failed to accept order")
 
@@ -330,7 +330,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         
         if success:
             await self._send_ack_success(request_id, "Order rejected")
-            print(f"Driver {self.user.username} rejected order {order_id}: {reason}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} rejected order {order_id}: {reason}")
         else:
             await self._send_ack_error(request_id, "Failed to reject order")
 
@@ -356,7 +356,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             await self._send_ack_success(request_id, "Pickup confirmed")
             await self._send_status_update(DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT, DriverProfile.AssignmentPhase.EN_ROUTE_DELIVERY)
             
-            print(f"Driver {self.user.username} picked up order {order_id}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} picked up order {order_id}")
         else:
             await self._send_ack_error(request_id, "Failed to confirm pickup")
 
@@ -385,11 +385,11 @@ class DriverConsumer(AsyncWebsocketConsumer):
         success = await self._complete_delivery(order_id, confirmation_code)
         
         if success:
-            print(f"Driver {self.user.username} completed delivery for order {order_id} with confirmation code {confirmation_code}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} completed delivery for order {order_id} with confirmation code {confirmation_code}")
             await self._send_ack_success(request_id, "Delivery completed")
             await self._send_status_update(DriverProfile.DriverStatus.AVAILABLE)
             
-            print(f"Driver {self.user.username} completed delivery for order {order_id}")
+            print(f"WEBSOCKET DEBUG: Driver {self.user.username} completed delivery for order {order_id}")
         else:
             await self._send_ack_error(request_id, "Invalid confirmation code or delivery failed")
 
@@ -413,7 +413,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         await self._update_driver_availability(new_status)
         await self._send_ack_success(request_id, f"Status changed to {new_status}")
         await self._send_status_update(new_status)
-        print(f"Driver {self.user.username} status changed to {new_status}")
+        print(f"WEBSOCKET DEBUG: Driver {self.user.username} status changed to {new_status}")
 
     # ==================== DATABASE OPERATIONS ====================
 
@@ -441,7 +441,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             driver.last_active = timezone.now()
             driver.save(update_fields=['current_location', 'last_active'])
         except Exception as e:
-            print(f"Error saving location: {e}")
+            print(f"WEBSOCKET ERROR: Error saving location: {e}")
 
     @sync_to_async
     def _update_driver_status(self, status):
@@ -455,7 +455,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             driver.save(update_fields=['driver_status', 'is_available', 'last_active'])
             self.driver_profile = driver
         except Exception as e:
-            print(f"Error updating driver status: {e}")
+            print(f"WEBSOCKET ERROR: Error updating driver status: {e}")
 
     @sync_to_async
     def _update_driver_availability(self, status):
@@ -467,7 +467,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             driver.is_available = (status == DriverProfile.DriverStatus.AVAILABLE)
             driver.save(update_fields=['driver_status', 'is_available'])
         except Exception as e:
-            print(f"Error updating availability: {e}")
+            print(f"WEBSOCKET ERROR: Error updating availability: {e}")
 
     @sync_to_async
     def _accept_order(self, order_id):
@@ -497,7 +497,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             
             return True
         except Exception as e:
-            print(f"Error accepting order: {e}")
+            print(f"WEBSOCKET ERROR: Error accepting order: {e}")
             return False
     
     @sync_to_async
@@ -545,7 +545,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
         try:
             order = Order.objects.select_related('customer__user').select_related('restaurant').get(id=order_id)
             address = AddressSerializer(order.delivery_address).data
-            print(f"address: {address}")
+            print(f"WEBSOCKET DEBUG: address: {address}")
             return {
                 'orderId': str(order.id),
                 'deliveryFee': str(order.delivery_fee), # this is what the driver gets paid
@@ -594,7 +594,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             
             return True
         except Exception as e:
-            print(f"Error rejecting order: {e}")
+            print(f"WEBSOCKET ERROR: Error rejecting order: {e}")
             return False
 
     @sync_to_async
@@ -615,14 +615,14 @@ class DriverConsumer(AsyncWebsocketConsumer):
             
             return True
         except Exception as e:
-            print(f"Error confirming pickup: {e}")
+            print(f"WEBSOCKET ERROR: Error confirming pickup: {e}")
             return False
 
     @sync_to_async
     def _complete_delivery(self, order_id, confirmation_code):
         from orders.models import Order
         from users.models import DriverProfile
-        print(f"Completing delivery for order {order_id} with confirmation code {confirmation_code}")
+        print(f"WEBSOCKET DEBUG: Completing delivery for order {order_id} with confirmation code {confirmation_code}")
         try:
             driver = DriverProfile.objects.get(user=self.user)
             order = Order.objects.get(id=order_id, driver=driver)
@@ -642,7 +642,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
             return True
         except Exception as e:
-            print(f"Error completing delivery: {e}")
+            print(f"WEBSOCKET ERROR: Error completing delivery: {e}")
             return False
 
     # ==================== HELPER METHODS ====================
@@ -671,7 +671,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
     async def _send_status_update(self, status, phase=None):
         """Send driver status update"""
-        print(f"Sending status update for driver {self.user.username}: {status}, phase: {phase}")
+        print(f"WEBSOCKET DEBUG: Sending status update for driver {self.user.username}: {status}, phase: {phase}")
         payload = {
             "driverId": str(self.user.id),
             "status": status
@@ -724,7 +724,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
             "messageType": "ORDER_ASSIGNMENT_REQUEST",
             "payload": event['payload']  # Fixed: Use payload from event
         }))
-        print(f"Sent order assignment request to driver {self.user.username}")
+        print(f"WEBSOCKET DEBUG: Sent order assignment request to driver {self.user.username}")
 
     async def order_ready_for_pickup(self, event):
         """
@@ -740,7 +740,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
                 "orderId": event.get('order_id')  # Extract from event, wrap in payload
             }
         }))
-        print(f"Notified driver {self.user.username} that order is ready for pickup")
+        print(f"WEBSOCKET DEBUG: Notified driver {self.user.username} that order is ready for pickup")
 
     async def driver_force_offline(self, event):
         """
@@ -756,7 +756,7 @@ class DriverConsumer(AsyncWebsocketConsumer):
                 "reason": event.get('reason', 'Administrative action')  # Wrap in payload
             }
         }))
-        print(f"Forced driver {self.user.username} offline: {event.get('reason', 'No reason provided')}")
+        print(f"WEBSOCKET DEBUG: Forced driver {self.user.username} offline: {event.get('reason', 'No reason provided')}")
         await self.close()  # Close connection after forcing offline
     
     async def order_ready_for_pickup(self, event):
