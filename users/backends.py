@@ -10,45 +10,82 @@ class PhoneNumberOrEmailBackend(BaseBackend):
     """
     def authenticate(self, request, identifier=None, password=None, user_type=None , **kwargs):
         User = get_user_model()
-        print(f"Authenticating user with identifier: {identifier}, user_type: {user_type}")
-        if not identifier or not password or not user_type:
-            print("Identifier, password, and user_type must be provided.")
+        print(f"[AUTH BACKEND] Authentication attempt - Identifier: {identifier}, User Type: {user_type}")
+        
+        # Validate required parameters
+        if not identifier:
+            print(f"[AUTH BACKEND ERROR] Identifier not provided in authentication request")
             return None
-        print("good")
+        if not password:
+            print(f"[AUTH BACKEND ERROR] Password not provided in authentication request")
+            return None
+        if not user_type:
+            print(f"[AUTH BACKEND ERROR] User type not provided in authentication request")
+            return None
+            
+        print(f"[AUTH BACKEND] All required parameters provided, proceeding with authentication")
+        
         try:
             # if user is a customer or driver, we can authenticate using phone number
             if user_type in ['customer', 'driver']:
-                print(f"Authenticating {user_type} with phone number: {identifier}")
-                user = User.objects.get(phone_number=identifier,user_type=user_type)
+                print(f"[AUTH BACKEND] Authenticating {user_type} with phone number: {identifier}")
+                try:
+                    user = User.objects.get(phone_number=identifier, user_type=user_type)
+                    print(f"[AUTH BACKEND] Found {user_type} with phone number {identifier}: {user.username} (ID: {user.id})")
+                except User.DoesNotExist:
+                    print(f"[AUTH BACKEND ERROR] No {user_type} found with phone number: {identifier}")
+                    return None
+                
             # if user is a restaurant, we can authenticate using email
             elif user_type == 'restaurant_staff':
-                print(f"Authenticating restaurant with email: {identifier}")
-                user = User.objects.get(email=identifier, user_type=user_type)
-                print(f"User found: {user}")
+                print(f"[AUTH BACKEND] Authenticating restaurant staff with email: {identifier}")
+                try:
+                    user = User.objects.get(email=identifier, user_type=user_type)
+                    print(f"[AUTH BACKEND] Found restaurant staff with email {identifier}: {user.username} (ID: {user.id})")
+                except User.DoesNotExist:
+                    print(f"[AUTH BACKEND ERROR] No restaurant staff found with email: {identifier}")
+                    return None
             else:
-                print("else return")
+                print(f"[AUTH BACKEND ERROR] Invalid user_type provided: {user_type}")
                 return None
-            print("testing, dk")
-        except User.DoesNotExist:
-            print("doesnt exist")
-            # print(user)
-            return None
+                
+            print(f"[AUTH BACKEND] User found, checking password for: {user.username}")
+            
         except User.MultipleObjectsReturned:
-            print('multiple objects')
-            print(user)
+            print(f"[AUTH BACKEND ERROR] Multiple users found for identifier: {identifier}, user_type: {user_type}")
             return None
         except Exception as e:
-            print(e)
+            print(f"[AUTH BACKEND ERROR] Unexpected exception during user lookup: {str(e)}")
             return None
-        if user.check_password(password):
-            return user
-        print("reached end")
-        return None
+            
+        # Check password
+        try:
+            if user.check_password(password):
+                print(f"[AUTH BACKEND] Password check successful for user: {user.username}")
+                return user
+            else:
+                print(f"[AUTH BACKEND ERROR] Invalid password for user: {user.username}")
+                return None
+        except Exception as e:
+            print(f"[AUTH BACKEND ERROR] Error during password check: {str(e)}")
+            return None
 
 
     def get_user(self, user_id):
         User = get_user_model()
+        print(f"[AUTH BACKEND] get_user called with user_id: {user_id}")
+        
         try:
-            return User.objects.get(pk=user_id)
+            user = User.objects.get(pk=user_id)
+            print(f"[AUTH BACKEND] get_user found user: {user.username} (ID: {user.id})")
+            return user
         except User.DoesNotExist:
+            print(f"[AUTH BACKEND ERROR] No user found with ID: {user_id}")
             return None
+        except Exception as e:
+            print(f"[AUTH BACKEND ERROR] Error in get_user: {str(e)}")
+            return None
+        # try:
+        #     return User.objects.get(pk=user_id)
+        # except User.DoesNotExist:
+        #     return None

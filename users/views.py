@@ -19,65 +19,140 @@ class SignInView(generics.GenericAPIView):
     serializer_class = SignInSerializer
 
     def post(self, request, *args, **kwargs):
-        print(f"Request data for sign in: {request.data}")
-        # print(f"Request data for sign in: {request.data}")
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        # print(f"Validated data: {serializer.validated_data}")
-        identifier = serializer.validated_data.get('identifier')
-        password = serializer.validated_data.get('password')
-        user_type = serializer.validated_data.get('user_type')
-        fcm_token = serializer.validated_data.get('fcm_token')
-        print(f"SIgn IN fcm_token: {fcm_token}")
-        # print(f"Identifier: {identifier}, Password: {password}, User Type: {user_type}, FCM Token: {fcmtoken}")
-        # Authenticate user using custom backend
-        user = authenticate(request, identifier=identifier, password=password, user_type=user_type)
+        print(f"[AUTH DEBUG] SignInView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
+        print(f"[AUTH DEBUG] SignInView - Request data: {request.data}")
+        print(f"[AUTH DEBUG] SignInView - Headers: {request.headers}")
+        
+        try:
+            serializer = self.get_serializer(data=request.data)
+            if not serializer.is_valid():
+                print(f"[AUTH ERROR] SignInView - Serializer validation failed: {serializer.errors}")
+                return Response({'message': 'Invalid data provided', 'errors': serializer.errors}, 
+                               status=status.HTTP_400_BAD_REQUEST)
+                
+            print(f"[AUTH DEBUG] SignInView - Validated data: {serializer.validated_data}")
+            identifier = serializer.validated_data.get('identifier')
+            password = serializer.validated_data.get('password')
+            user_type = serializer.validated_data.get('user_type')
+            fcm_token = serializer.validated_data.get('fcm_token')
+            
+            print(f"[AUTH DEBUG] SignInView - Authentication attempt - Identifier: {identifier}, User Type: {user_type}, FCM Token: {fcm_token}")
+            
+            # Authenticate user using custom backend
+            user = authenticate(request, identifier=identifier, password=password, user_type=user_type)
+        except Exception as e:
+            print(f"[AUTH ERROR] SignInView - Exception during authentication process: {str(e)}")
+            return Response({'message': f'Authentication error: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         if user is None:
-            return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+            print(f"[AUTH ERROR] SignInView - Authentication failed for identifier: {identifier}, user_type: {user_type}")
+            # Try to find if the user exists but password is wrong
+            try:
+                if user_type in ['customer', 'driver']:
+                    user_exists = self.User.objects.filter(phone_number=identifier, user_type=user_type).exists()
+                elif user_type == 'restaurant_staff':
+                    user_exists = self.User.objects.filter(email=identifier, user_type=user_type).exists()
+                else:
+                    user_exists = False
+                
+                if user_exists:
+                    print(f"[AUTH ERROR] SignInView - User exists but password is incorrect - Identifier: {identifier}, User Type: {user_type}")
+                    return Response({'message': 'Invalid password'}, status=status.HTTP_401_UNAUTHORIZED)
+                else:
+                    print(f"[AUTH ERROR] SignInView - User does not exist - Identifier: {identifier}, User Type: {user_type}")
+                    return Response({'message': 'User not found'}, status=status.HTTP_401_UNAUTHORIZED)
+            except Exception as e:
+                print(f"[AUTH ERROR] SignInView - Error checking user existence: {str(e)}")
+                return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
 
         # Log the user in
-        login(request, user)
-        print(f"fcm_token: {fcm_token}")
-        print(f"user fcmtoken: {user.fcm_token}")
-        
-        # Update FCM token if provided
-        if fcm_token:
-            print("changing fcm token")
-            user.fcm_token = fcm_token
-            user.save()
+        try:
+            print(f"[AUTH DEBUG] SignInView - Login successful for user: {user.username} (ID: {user.id})")
+            login(request, user)
+            print(f"[AUTH DEBUG] SignInView - Login process complete for user: {user.username}")
+            
+            print(f"[AUTH DEBUG] SignInView - FCM token received: {fcm_token}")
+            print(f"[AUTH DEBUG] SignInView - Current user FCM token: {user.fcm_token}")
+            
+            # Update FCM token if provided
+            if fcm_token:
+                print(f"[AUTH DEBUG] SignInView - Updating FCM token for user: {user.username}")
+                user.fcm_token = fcm_token
+                user.save()
+                print(f"[AUTH DEBUG] SignInView - FCM token updated to: {user.fcm_token}")
+        except Exception as e:
+            print(f"[AUTH ERROR] SignInView - Error during login process: {str(e)}")
+            return Response({'message': f'Error during login: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         # Get or create auth token
-        token, created = Token.objects.get_or_create(user=user)
-
-        data = {
-            'message': 'Sign in successful',
-            'auth_token': token.key,
-            'user_id': user.id,
-            'username': user.username,
-            'email': user.email,
-            'first_name': user.first_name,
-            'last_name': user.last_name,
-            'phone_number': user.phone_number,
-            'user_type': user.user_type,
-        }
-        if user.user_type == 'customer':
-            # try:
-            #     customer_profile = CustomerProfile.objects.get(user=user)
-            # except CustomerProfile.DoesNotExist:
-            #     return Response({'message': 'Customer profile not found'}, status=status.HTTP_404_NOT_FOUND)
-            # Add addresses
-            addresses = Address.objects.filter(user=user)
-            # Serialize the addresses
-            address_serializer = AddressSerializer(addresses, many=True)
-            data['addresses'] = address_serializer.data
-        elif user.user_type == 'restaurant_staff':
-            # get restaurant profile data
-            profile = RestaurantStaffProfile.objects.get(user=user)
-            profile_serializer = RestaurantStaffProfileSerializer(profile)
-            data['staff_details'] = profile_serializer.data
-        print(data)
-        return Response(data, status=status.HTTP_200_OK)
+        try:
+            print(f"[AUTH DEBUG] SignInView - Creating auth token for user: {user.username}")
+            token, created = Token.objects.get_or_create(user=user)
+            if created:
+                print(f"[AUTH DEBUG] SignInView - New token created for user: {user.username}")
+            else:
+                print(f"[AUTH DEBUG] SignInView - Existing token retrieved for user: {user.username}")
+            
+            data = {
+                'message': 'Sign in successful',
+                'auth_token': token.key,
+                'user_id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'phone_number': user.phone_number,
+                'user_type': user.user_type,
+            }
+            print(f"[AUTH DEBUG] SignInView - Response data prepared for user: {user.username}")
+        except Exception as e:
+            print(f"[AUTH ERROR] SignInView - Error creating auth token: {str(e)}")
+            return Response({'message': f'Error creating authentication token: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        try:
+            if user.user_type == 'customer':
+                print(f"[AUTH DEBUG] SignInView - Processing customer profile for user: {user.username}")
+                try:
+                    customer_profile = CustomerProfile.objects.get(user=user)
+                    print(f"[AUTH DEBUG] SignInView - Customer profile found for user: {user.username}")
+                except CustomerProfile.DoesNotExist:
+                    print(f"[AUTH ERROR] SignInView - Customer profile not found for user: {user.username}")
+                    # Create profile if it doesn't exist
+                    customer_profile = CustomerProfile.objects.create(user=user)
+                    print(f"[AUTH DEBUG] SignInView - Created new customer profile for user: {user.username}")
+                
+                # Add addresses
+                try:
+                    addresses = Address.objects.filter(user=user)
+                    print(f"[AUTH DEBUG] SignInView - Found {addresses.count()} addresses for customer: {user.username}")
+                    # Serialize the addresses
+                    address_serializer = AddressSerializer(addresses, many=True)
+                    data['addresses'] = address_serializer.data
+                except Exception as e:
+                    print(f"[AUTH ERROR] SignInView - Error retrieving customer addresses: {str(e)}")
+                    data['addresses'] = []
+                    
+            elif user.user_type == 'restaurant_staff':
+                print(f"[AUTH DEBUG] SignInView - Processing restaurant staff profile for user: {user.username}")
+                try:
+                    # get restaurant profile data
+                    profile = RestaurantStaffProfile.objects.get(user=user)
+                    print(f"[AUTH DEBUG] SignInView - Restaurant staff profile found for user: {user.username}")
+                    profile_serializer = RestaurantStaffProfileSerializer(profile)
+                    data['staff_details'] = profile_serializer.data
+                except RestaurantStaffProfile.DoesNotExist:
+                    print(f"[AUTH ERROR] SignInView - Restaurant staff profile not found for user: {user.username}")
+                    return Response({'message': 'Staff profile not found'}, status=status.HTTP_404_NOT_FOUND)
+                except Exception as e:
+                    print(f"[AUTH ERROR] SignInView - Error retrieving restaurant staff profile: {str(e)}")
+                    return Response({'message': f'Error retrieving staff profile: {str(e)}'}, 
+                                   status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
+            print(f"[AUTH DEBUG] SignInView - Final response data: {data}")
+            return Response(data, status=status.HTTP_200_OK)
+        except Exception as e:
+            print(f"[AUTH ERROR] SignInView - Unexpected error in profile processing: {str(e)}")
+            return Response({'message': f'Error processing user profile: {str(e)}'}, 
+                           status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 # sign in with token
@@ -86,81 +161,151 @@ class SignInWithTokenView(generics.GenericAPIView):
     serializer_class = SignInWithTokenSerializer
     # TODO: setup short lived tokens for sign in using JWT and refresh tokens using djangorestframework-simplejwt
     def post(self, request, *args, **kwargs):
+        print(f"[AUTH DEBUG] SignInWithTokenView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
+        print(f"[AUTH DEBUG] SignInWithTokenView - Headers: {request.headers}")
+        print(f"[AUTH DEBUG] SignInWithTokenView - Request data: {request.data}")
+        
         # get the token from the header or request data
         token = request.headers.get('Authorization')
         fcm_token = request.data.get('fcm_token')
-        print(f"Sign in with token fcm_token: {fcm_token}")
+        print(f"[AUTH DEBUG] SignInWithTokenView - FCM token from request: {fcm_token}")
+        
+        # Extract token from Authorization header or request data
         if token and token.startswith('Token '):
             token = token.split(' ')[1]
+            print(f"[AUTH DEBUG] SignInWithTokenView - Token extracted from Authorization header: {token[:5]}...")
         elif 'token' in request.data:
             token = request.data.get('token')
+            print(f"[AUTH DEBUG] SignInWithTokenView - Token extracted from request data: {token[:5]}...")
+        else:
+            print(f"[AUTH DEBUG] SignInWithTokenView - No token found in Authorization header or request data")
         
         # If token is not provided in headers or data, return an error
         if not token or token == 'null':
+            print(f"[AUTH ERROR] SignInWithTokenView - Token is required but was not provided")
             return Response({'detail': 'Token is required'}, status=status.HTTP_400_BAD_REQUEST)
-        print(f"Token: {token}")
+        
+        print(f"[AUTH DEBUG] SignInWithTokenView - Attempting to authenticate with token: {token[:5]}...")
         user = None
         try:
             user = Token.objects.get(key=token).user
-            print(f"User found: {user}")
+            print(f"[AUTH DEBUG] SignInWithTokenView - User found: {user.username} (ID: {user.id})")
         except Token.DoesNotExist:
+            print(f"[AUTH ERROR] SignInWithTokenView - Invalid token provided: {token[:5]}...")
             return Response({'detail': 'Invalid token'}, status=status.HTTP_401_UNAUTHORIZED)
         except Exception as e:
-            print(f"Error retrieving user: {e}")
-            return Response({'detail': 'An error occurred while retrieving the user'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            print(f"[AUTH ERROR] SignInWithTokenView - Error retrieving user: {str(e)}")
+            return Response({'detail': 'An error occurred while retrieving the user'}, 
+                           status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         
         
 
-        # Log the user in
-        login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
+        try:
+            # Log the user in
+            print(f"[AUTH DEBUG] SignInWithTokenView - Logging in user: {user.username}")
+            login(request, user, backend='users.backends.PhoneNumberOrEmailBackend')
+            print(f"[AUTH DEBUG] SignInWithTokenView - User successfully logged in: {user.username}")
 
-        data = {
-            'message': 'Sign in successful',
-            'auth_token': token,
-            'user_id': user.id,
-            'username': user.username,
-            'email': user.email,
-            'first_name': user.first_name,
-            'last_name': user.last_name,
-            'phone_number': user.phone_number,
-            'user_type': user.user_type,
-        }
-        # if user is a customer, get address
-        if user.user_type == 'customer':
-            addresses = Address.objects.filter(user=user)
-            # Serialize the addresses
-            address_serializer = AddressSerializer(addresses, many=True)
-            print(f"Addresses found: {address_serializer.data}")
-            data['addresses'] = address_serializer.data
-        elif user.user_type == 'restaurant_staff':
-            # get restaurant profile data
-            profile = RestaurantStaffProfile.objects.get(user=user)
-            profile_serializer = RestaurantStaffProfileSerializer(profile)
-            data['staff_details'] = profile_serializer.data
-        
-        print(f"fcm_token: {fcm_token}")
-        print(f"user fcmtoken: {user.fcm_token}")
-        # Update FCM token if provided
-        if fcm_token:
-            print("changing fcm token")
-            user.fcm_token = fcm_token
-            user.save()
-        print(f"user fcmtoken: {user.fcm_token}")
-        return Response(data, status=status.HTTP_200_OK)
+            data = {
+                'message': 'Sign in successful',
+                'auth_token': token,
+                'user_id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'phone_number': user.phone_number,
+                'user_type': user.user_type,
+            }
+            print(f"[AUTH DEBUG] SignInWithTokenView - Basic user data prepared for: {user.username}")
+            
+            # Add user type specific data
+            try:
+                # if user is a customer, get address
+                if user.user_type == 'customer':
+                    print(f"[AUTH DEBUG] SignInWithTokenView - Processing customer data for: {user.username}")
+                    try:
+                        addresses = Address.objects.filter(user=user)
+                        print(f"[AUTH DEBUG] SignInWithTokenView - Found {addresses.count()} addresses for customer: {user.username}")
+                        # Serialize the addresses
+                        address_serializer = AddressSerializer(addresses, many=True)
+                        data['addresses'] = address_serializer.data
+                    except Exception as addr_error:
+                        print(f"[AUTH ERROR] SignInWithTokenView - Error retrieving customer addresses: {str(addr_error)}")
+                        data['addresses'] = []
+                        
+                elif user.user_type == 'restaurant_staff':
+                    print(f"[AUTH DEBUG] SignInWithTokenView - Processing restaurant staff data for: {user.username}")
+                    try:
+                        # get restaurant profile data
+                        profile = RestaurantStaffProfile.objects.get(user=user)
+                        print(f"[AUTH DEBUG] SignInWithTokenView - Restaurant staff profile found for: {user.username}")
+                        profile_serializer = RestaurantStaffProfileSerializer(profile)
+                        data['staff_details'] = profile_serializer.data
+                    except RestaurantStaffProfile.DoesNotExist:
+                        print(f"[AUTH ERROR] SignInWithTokenView - Restaurant staff profile not found for: {user.username}")
+                        data['error_message'] = 'Staff profile not found'
+                    except Exception as profile_error:
+                        print(f"[AUTH ERROR] SignInWithTokenView - Error processing staff profile: {str(profile_error)}")
+                        data['error_message'] = f'Error retrieving staff profile: {str(profile_error)}'
+            except Exception as user_type_error:
+                print(f"[AUTH ERROR] SignInWithTokenView - Error processing user type data: {str(user_type_error)}")
+            
+            # Process FCM token
+            print(f"[AUTH DEBUG] SignInWithTokenView - FCM token from request: {fcm_token}")
+            print(f"[AUTH DEBUG] SignInWithTokenView - Current FCM token for user: {user.fcm_token}")
+            
+            # Update FCM token if provided
+            if fcm_token:
+                print(f"[AUTH DEBUG] SignInWithTokenView - Updating FCM token for user: {user.username}")
+                try:
+                    user.fcm_token = fcm_token
+                    user.save()
+                    print(f"[AUTH DEBUG] SignInWithTokenView - FCM token updated to: {user.fcm_token}")
+                except Exception as fcm_error:
+                    print(f"[AUTH ERROR] SignInWithTokenView - Failed to update FCM token: {str(fcm_error)}")
+            
+            print(f"[AUTH DEBUG] SignInWithTokenView - Final response data for user {user.username}: {data}")
+            return Response(data, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            print(f"[AUTH ERROR] SignInWithTokenView - Unexpected error during login process: {str(e)}")
+            return Response({'detail': f'An error occurred during login: {str(e)}'}, 
+                           status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class SignOutView(generics.GenericAPIView):
     User = get_user_model()
     def post(self, request, *args, **kwargs):
+        print(f"[AUTH DEBUG] SignOutView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
+        print(f"[AUTH DEBUG] SignOutView - Headers: {request.headers}")
+        
         user = request.user
+        print(f"[AUTH DEBUG] SignOutView - User from request: {user}")
+        
         if user.is_authenticated:
-            # Clear the FCM token on sign out
-            user.fcm_token = None
-            user.save()
-            # Delete the token to log out the user
-            Token.objects.filter(user=user).delete()
-            return Response({'message': 'Successfully logged out'}, status=status.HTTP_200_OK)
-        return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
+            print(f"[AUTH DEBUG] SignOutView - Processing logout for authenticated user: {user.username} (ID: {user.id})")
+            try:
+                # Clear the FCM token on sign out
+                print(f"[AUTH DEBUG] SignOutView - Clearing FCM token for user: {user.username}")
+                user.fcm_token = None
+                user.save()
+                
+                # Delete the token to log out the user
+                print(f"[AUTH DEBUG] SignOutView - Deleting auth token for user: {user.username}")
+                token_count = Token.objects.filter(user=user).count()
+                Token.objects.filter(user=user).delete()
+                print(f"[AUTH DEBUG] SignOutView - Deleted {token_count} tokens for user: {user.username}")
+                
+                print(f"[AUTH DEBUG] SignOutView - Successfully logged out user: {user.username}")
+                return Response({'message': 'Successfully logged out'}, status=status.HTTP_200_OK)
+            except Exception as e:
+                print(f"[AUTH ERROR] SignOutView - Error during logout process: {str(e)}")
+                return Response({'detail': f'Error during logout: {str(e)}'}, 
+                               status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        else:
+            print(f"[AUTH ERROR] SignOutView - User not authenticated")
+            return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
 
 class CustomerSignUpView(generics.GenericAPIView):
     User = get_user_model()
