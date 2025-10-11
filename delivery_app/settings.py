@@ -35,11 +35,13 @@ KUDISMS_API_KEY = os.environ.get('KUDISMS_API_KEY')
 # db_config = json.loads(open(BASE_DIR / 'keys' / 'db.json').read())
 
 # SECURITY WARNING: don't run with debug turned on in production!
+# IF STATIC FILES ARE NOT LOADING in DEV, SET DEBUG TO TRUE
 DEBUG = False
 
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '0.0.0.0', '192.168.169.110', 'www.amalgbewa.com',
                  'amalgbewa.com', 'api.amalgbewa.com',
+                 '10.247.9.26'
                  ]
 
 DJANGO_SETTINGS_MODULE='delivery_app.settings'
@@ -246,19 +248,21 @@ REST_FRAMEWORK = {
 # Channels settings for WebSocket support
 ASGI_APPLICATION = 'delivery_app.asgi.application'
 
+REDIS_HOST = os.environ.get('REDIS_HOST', 'localhost')
+
 CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
         'CONFIG': {
-            "hosts": [(os.environ.get('REDIS_HOST'), 6379)], # Your Redis server
+            "hosts": [(REDIS_HOST, 6379)], # Your Redis server
         },
     },
 }
 
 # CELERY Settings
 
-CELERY_BROKER_URL = f'redis://{os.environ.get("REDIS_HOST", "localhost")}:6379/0'
-CELERY_RESULT_BACKEND = f'redis://{os.environ.get("REDIS_HOST", "localhost")}:6379/0'
+CELERY_BROKER_URL = f'redis://{REDIS_HOST}:6379/0'
+CELERY_RESULT_BACKEND = f'redis://{REDIS_HOST}:6379/0'
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
