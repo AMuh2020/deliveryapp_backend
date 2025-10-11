@@ -13,10 +13,17 @@ from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.authentication import TokenAuthentication
 
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
+
+@method_decorator(csrf_exempt, name='dispatch')
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
     serializer_class = SignInSerializer
+    authentication_classes = [TokenAuthentication]  # Enable token authentication for this view
+    permission_classes = []  # Disable permission checks for this view
 
     def post(self, request, *args, **kwargs):
         print(f"[AUTH DEBUG] SignInView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
