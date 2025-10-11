@@ -3,24 +3,23 @@ from django.contrib.auth import get_user_model
 from .models import CustomerProfile, RestaurantStaffProfile, OTP
 
 class SignInSerializer(serializers.Serializer):
-    identifier = serializers.CharField(required=True, allow_blank=True)
-    password = serializers.CharField(write_only=True)
+    identifier = serializers.CharField(required=False, allow_blank=True)
+    password = serializers.CharField(write_only=True, required=False)
     user_type = serializers.ChoiceField(choices=['customer', 'driver', 'restaurant_staff'], required=False)
     fcm_token = serializers.CharField(required=False, allow_blank=True)
+    token = serializers.CharField(required=False, allow_blank=True)
 
     def validate(self, data):
-        print(data)
-        if not data.get('identifier') and not data.get('password'):
-            raise serializers.ValidationError("phone number/email or password must be provided.")
-        return data
-
-class SignInWithTokenSerializer(serializers.Serializer):
-    token = serializers.CharField(required=True, allow_blank=False)
-
-    def validate(self, data):
-        if not data.get('token'):
-            raise serializers.ValidationError("Token must be provided.")
-        return data
+        # Either token or (identifier and password) must be provided
+        if data.get('token'):
+            # If token is provided, we're good
+            return data
+        elif data.get('identifier') and data.get('password'):
+            # If identifier and password are provided, we're good
+            return data
+        else:
+            # Otherwise, raise validation error
+            raise serializers.ValidationError("Either token or both identifier and password must be provided.")
 
 class CustomerSignUpSerializer(serializers.ModelSerializer):
     

@@ -1,7 +1,6 @@
 from django.urls import path
 from .views import(
     SignInView,
-    SignInWithTokenView,
     CustomerSignUpView,
     SignOutView,
     CustomerProfileView,
@@ -18,7 +17,7 @@ router.register(r'otp', OTPView, basename='otp')
 urlpatterns = [
     path('sign-in/', SignInView.as_view(), name='login'),
     path('sign-out/', SignOutView.as_view(), name='logout'),
-    path('token-auth/', SignInWithTokenView.as_view(), name='sign_in_with_token'),
+    path('token-auth/', SignInView.as_view(), name='sign_in_with_token'),
     path('customer/sign-up/', CustomerSignUpView.as_view(), name='sign_up'),
     path('customer/profile/', CustomerProfileView.as_view(), name='customer_profile'),
     path('customer/address/', CustomerAddressView.as_view(), name='customer_address'),
