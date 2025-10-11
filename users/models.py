@@ -201,3 +201,15 @@ class DriverRegistrationRequest(models.Model):
 
     def __str__(self):
         return f"Driver Registration Request for {self.user.username} - Status: {self.status}"
+
+class LoginErrorLog(models.Model):
+    identifier = models.CharField(max_length=255)  # phone number or email used for login
+    user_type = models.CharField(max_length=20, choices=CustomUser.USER_TYPE_CHOICES)
+    error_message = models.TextField()
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(null=True, blank=True)
+    details = models.TextField(null=True, blank=True)  # Optional field for additional details
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Login error for {self.identifier} at {self.timestamp}"

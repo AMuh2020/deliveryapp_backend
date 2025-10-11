@@ -7,7 +7,8 @@ from .views import(
     CustomerAddressView,
     OTPView,
     send_fcm_test,
-    send_sms_test
+    send_sms_test,
+    log_login_error,
 )
 from rest_framework.routers import DefaultRouter
 
@@ -23,4 +24,5 @@ urlpatterns = [
     path('customer/address/', CustomerAddressView.as_view(), name='customer_address'),
     path('send-fcm-test/<str:uuid>/', send_fcm_test, name='send_fcm_test'),
     path('send-sms-test/<str:phone_number>/', send_sms_test, name='send_sms_test'),
+    path('login-error/', log_login_error, name='login_error_logs'),
 ] + router.urls

@@ -2,7 +2,14 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model, authenticate, login
 from rest_framework.authtoken.models import Token
-from .serializers import SignInSerializer, CustomerSignUpSerializer, RestaurantStaffProfileSerializer, OTPSerializer, CustomerAccountManagementSerializer
+from .serializers import (
+    SignInSerializer, 
+    CustomerSignUpSerializer,
+    RestaurantStaffProfileSerializer, 
+    OTPSerializer, 
+    CustomerAccountManagementSerializer
+)
+from .models import LoginErrorLog
 from locations.models import Address
 from locations.serializers import AddressSerializer
 from .models import RestaurantStaffProfile, CustomerProfile, OTP
@@ -22,14 +29,14 @@ from django.utils.decorators import method_decorator
 class SignInView(generics.GenericAPIView):
     User = get_user_model()
     serializer_class = SignInSerializer
-    authentication_classes = [TokenAuthentication]  # Enable token authentication for this view
+    # authentication_classes = [TokenAuthentication]  # Enable token authentication for this view
     permission_classes = []  # Disable permission checks for this view
 
     def post(self, request, *args, **kwargs):
-        print(f"[AUTH DEBUG] SignInView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
+        # print(f"[AUTH DEBUG] SignInView - Request received - IP: {request.META.get('REMOTE_ADDR')}")
         print(f"[AUTH DEBUG] SignInView - Request data: {request.data}")
         print(f"[AUTH DEBUG] SignInView - Headers: {request.headers}")
-        
+
         try:
             # Check if there's a token in the header
             auth_header = request.headers.get('Authorization')
@@ -608,3 +615,30 @@ def send_sms_test(request, phone_number=None):
 
     print(f"SMS test message sent successfully to phone number: {phone_number}")
     return Response({'status': 'success', 'message': 'SMS test message sent successfully'}, status=status.HTTP_200_OK)
+
+# login error logging
+@api_view(['POST'])
+def log_login_error(request):
+    print(f"Request data for login error logging: {request.data}")
+    identifier = request.data.get('identifier')
+    user_type = request.data.get('user_type')
+    error_message = request.data.get('error_message')
+    details = request.data.get('details')
+    ip_address = request.META.get('REMOTE_ADDR')
+    user_agent = request.META.get('HTTP_USER_AGENT', '')
+    # Log the login error
+    try:
+        LoginErrorLog.objects.create(
+            identifier=identifier,
+            user_type=user_type,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            error_message=error_message,
+            details=details
+        )
+        print(f"Login error logged for identifier: {identifier}, user_type: {user_type}, IP: {ip_address}")
+        return Response({'message': 'Login error logged successfully'}, status=status.HTTP_201_CREATED)
+    except Exception as e:
+        print(f"Error logging login error: {str(e)}")
+        return Response({'message': f'Error logging login error: {str(e)}'}, 
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR)

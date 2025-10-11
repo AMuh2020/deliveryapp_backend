@@ -2,8 +2,14 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin # Import the default UserAdmin
 from django.utils.translation import gettext_lazy as _ # For translatable strings
 
-from .models import CustomUser, CustomUserManager, RestaurantStaffProfile, CustomerProfile, DriverProfile, OTP
-
+from .models import (
+    CustomUser, 
+    RestaurantStaffProfile, 
+    CustomerProfile, 
+    DriverProfile,
+    OTP,
+    LoginErrorLog
+)
 # --- Define your custom UserAdmin ---
 class CustomUserAdmin(UserAdmin):
     
@@ -62,3 +68,4 @@ admin.site.register(RestaurantStaffProfile)
 admin.site.register(CustomerProfile)
 admin.site.register(DriverProfile)
 admin.site.register(OTP, OTPAdmin)
+admin.site.register(LoginErrorLog)
