@@ -1,21 +1,25 @@
-FROM python:3.13-slim-bookworm
+FROM python:3.13.8-alpine3.22
 WORKDIR /app
 
 # Install gdal and other build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apk update && apk add --no-cache \
+    # Alpine equivalents for the GDAL/GEOS stack and related tools:
     binutils \
-    libproj-dev \
-    gdal-bin \
-    libgdal-dev \
-    # Other potential drivers you might need:
-    # libgdal-grass \
-    # libgdal-ogr \
-    # Add build-essential for some Python packages that might compile C extensions (e.g., psycopg2-binary)
-    build-essential \
-    pkg-config \
-    # If your psycopg2 is not binary, you might need libpq-dev
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+    proj \
+    gdal \
+    gdal-dev \
+    # Alpine equivalent to build-essential for compiling C extensions:
+    build-base \
+    pkgconfig \
+    # Alpine equivalent for libpq-dev (PostgreSQL client library headers):
+    postgresql-dev \
+    # Other potential drivers you might need (Alpine package names):
+    # gdal-grass \
+    # gdal-ogr \
+    # You might also want to add geos-dev and geos for completeness if building from source
+    geos \
+    geos-dev \
+    && rm -f /var/cache/apk/*
 
 # Copy the actual application directory
 COPY deliveryapp_backend /app/
@@ -35,20 +39,25 @@ EXPOSE 8000
 # command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
 
 # Create a non-root user to run the application
-RUN useradd -m app && chown -R app:app /app && chown -R app:app /app/staticfiles
+RUN adduser -D app && chown -R app:app /app && chown -R app:app /app/staticfiles
 # Switch to the non-root user
 USER app
 
 # environment variables are set in the docker-compose file
 
+# slim bookworm for gdal
+# # GDAL/PROJ environment variables for Django's GEOS/GDAL backend
+# # These paths are typical for Debian-based systems after installing libgdal-dev and libproj-dev
+# ENV GDAL_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgdal.so
+# ENV PROJ_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libproj.so
 
-# GDAL/PROJ environment variables for Django's GEOS/GDAL backend
-# These paths are typical for Debian-based systems after installing libgdal-dev and libproj-dev
-ENV GDAL_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgdal.so
-ENV PROJ_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libproj.so
+# # If you need GEOS (which GeoDjango typically does), set its path too
+# ENV GEOS_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgeos_c.so
 
-# If you need GEOS (which GeoDjango typically does), set its path too
-ENV GEOS_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/libgeos_c.so
+# alpine gdal paths
+ENV GDAL_LIBRARY_PATH=/usr/lib/libgdal.so
+ENV PROJ_LIBRARY_PATH=/usr/lib/libproj.so
+ENV GEOS_LIBRARY_PATH=/usr/lib/libgeos_c.so
 
 # collectstatic and migrate commands
 # RUN python deliveryapp_backend/manage.py collectstatic --noinput
