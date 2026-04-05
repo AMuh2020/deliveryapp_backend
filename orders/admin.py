@@ -35,17 +35,17 @@ class DriverOrderAssignmentInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        'order_id_link', 'customer_name', 'restaurant_name', 'driver_name','status',
+        'order_id_link', 'customer_name', 'business_name', 'driver_name','status',
         'payment_status_badge', 'total_amount_display', 
         'order_date_short', 'delivery_time_estimate'
     )
     list_filter = (
         'status', 'payment_status', 'payment_method', 'order_date', 
-        'restaurant', 'driver_cash_on_delivery', 'is_test_order'
+        'business', 'driver_cash_on_delivery', 'is_test_order'
     )
     search_fields = (
         'pk', 'customer__user__first_name', 'customer__user__last_name',
-        'customer__user__phone_number', 'restaurant__name', 
+        'customer__user__phone_number', 'business__name', 
         'driver__user__first_name', 'driver__user__last_name'
     )
     list_editable = ('status',)
@@ -56,7 +56,7 @@ class OrderAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Order Information', {
             'fields': (
-                'customer', 'restaurant', 'driver', 'delivery_address',
+                'customer', 'business', 'driver', 'delivery_address',
                 'status', 'payment_status', 'payment_method'
             )
         }),
@@ -101,7 +101,7 @@ class OrderAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         """Optimize queryset with select_related"""
         return super().get_queryset(request).select_related(
-            'customer__user', 'restaurant', 'driver__user', 'delivery_address', 'discount'
+            'customer__user', 'business', 'driver__user', 'delivery_address', 'discount'
         ).prefetch_related('items')
     
     def order_id_link(self, obj):
@@ -122,11 +122,11 @@ class OrderAdmin(admin.ModelAdmin):
     customer_name.short_description = 'Customer'
     customer_name.admin_order_field = 'customer__user__first_name'
     
-    def restaurant_name(self, obj):
-        """Display restaurant name"""
-        return obj.restaurant.name if obj.restaurant else "N/A"
-    restaurant_name.short_description = 'Restaurant'
-    restaurant_name.admin_order_field = 'restaurant__name'
+    def business_name(self, obj):
+        """Display business name"""
+        return obj.business.name if obj.business else "N/A"
+    business_name.short_description = 'Business'
+    business_name.admin_order_field = 'business__name'
     
     def driver_name(self, obj):
         """Display driver name or assignment status"""
@@ -249,7 +249,7 @@ class OrderAdmin(admin.ModelAdmin):
         updated = queryset.exclude(status__in=[
             Order.Status.DELIVERED, 
             Order.Status.CANCELLED_BY_CUSTOMER,
-            Order.Status.CANCELLED_BY_RESTAURANT,
+            Order.Status.CANCELLED_BY_BUSINESS,
             Order.Status.CANCELLED_BY_DRIVER,
             Order.Status.CANCELLED_BY_SYSTEM
         ]).update(
@@ -296,8 +296,8 @@ class OrderAdmin(admin.ModelAdmin):
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
     list_display = ('order_link', 'product_name', 'quantity', 'unit_price', 'total_price')
-    list_filter = ('menu_item__restaurant', 'order__status')
-    search_fields = ('product_name', 'order__pk', 'menu_item__name')
+    list_filter = ('order__status',)
+    search_fields = ('product_name', 'order__pk', 'product__name')
     inlines = [OrderItemOptionInline]
     
     def order_link(self, obj):
@@ -313,7 +313,7 @@ class OrderItemAdmin(admin.ModelAdmin):
 @admin.register(OrderItemOption)
 class OrderItemOptionAdmin(admin.ModelAdmin):
     list_display = ('order_item', 'option_name', 'price_impact')
-    list_filter = ('menu_option__menu_item__restaurant',)
+    list_filter = ('option_name',)
     search_fields = ('option_name', 'order_item__order__pk')
 
 

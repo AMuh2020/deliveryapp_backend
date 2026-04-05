@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from users.models import RestaurantStaffProfile
+from users.models import BusinessStaffProfile
 
 User = get_user_model()
 
@@ -42,7 +42,7 @@ class RestaurantStaffUserSerializer(serializers.ModelSerializer):
         # Create staff profile
         from restaurants.models import Restaurant
         restaurant = Restaurant.objects.get(id=restaurant_id)
-        RestaurantStaffProfile.objects.create(
+        BusinessStaffProfile.objects.create(
             user=user,
             restaurant=restaurant,
             role=role

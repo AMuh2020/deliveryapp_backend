@@ -3,14 +3,13 @@ from rest_framework.response import Response
 from rest_framework import status, viewsets
 from .models import Order, OrderItem, OrderItemChoices
 from .serializers import OrderSerializer, OrderCreateSerializer, OrderItemSendSerializer, OrderDetailSerializer
-# # from django.contrib.auth.models import User
+from .services import handle_order_status_change
 from rest_framework.views import APIView
-# from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
-from users.models import CustomerProfile, RestaurantStaffProfile, DriverProfile
-from restaurants.models import Restaurant
-from restaurants.serializers import RestaurantSerializer
-from restaurants.permissions import IsRestaurantStaffByPk
+from users.models import CustomerProfile, BusinessStaffProfile, DriverProfile
+from businesses.models import Business
+from businesses.serializers import BusinessSerializer
+from businesses.permissions import IsBusinessStaffByPk
 from locations.models import Address
 
 class OrderViewSet(viewsets.ModelViewSet):
@@ -37,11 +36,12 @@ class OrderViewSet(viewsets.ModelViewSet):
             driver = DriverProfile.objects.filter(user=user).first()
             return Order.objects.filter(driver=driver)
 
-        # 4. Restaurant Owners: See orders for their restaurants
-        if user.user_type == 'restaurant_staff':
-            # restaurant staff can see orders for their restaurants
-            staff_restaurant = RestaurantStaffProfile.objects.filter(user=user).first().restaurant
-            return Order.objects.filter(restaurant=staff_restaurant)
+        # 4. Business Owners: See orders for their businesses
+        if user.user_type == 'business_staff':
+            # business staff can see orders for their businesses
+            staff_profile = BusinessStaffProfile.objects.filter(user=user).first()
+            if staff_profile:
+                return Order.objects.filter(business=staff_profile.business)
 
         # If a user doesn't fit any of these roles (or if 'is_customer' etc. aren't on User model)
         # return an empty queryset to prevent any access
@@ -63,38 +63,34 @@ class OrderViewSet(viewsets.ModelViewSet):
     
     @action(detail=True, methods=['post'], url_path='cancel')
     def cancel_order(self, request, pk=None):
-        print(f"Request data for cancelling order: {request.data}")
         try:
             order = self.get_object()
             if order.status in [Order.Status.CANCELLED_BY_CUSTOMER,
-                                 Order.Status.CANCELLED_BY_RESTAURANT,
+                                 Order.Status.CANCELLED_BY_BUSINESS,
                                  Order.Status.CANCELLED_BY_SYSTEM,
                                  Order.Status.DELIVERED]:
                 return Response({'error': 'Order is already cancelled'}, status=status.HTTP_200_OK)
-            order.status = Order.Status.CANCELLED_BY_CUSTOMER
-            order.save()
+            
+            handle_order_status_change(order.pk, Order.Status.CANCELLED_BY_CUSTOMER)
             return Response({'message': 'Order cancelled successfully'}, status=status.HTTP_200_OK)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    # continue order FROM ORDER_CREATED --> PENDING_RESTAURANT_CONFIRMATION
+    # continue order FROM ORDER_CREATED --> PENDING_BUSINESS_CONFIRMATION
     @action(detail=True, methods=['post'], url_path='continue')
     def continue_order(self, request, pk=None):
         try:
             order = self.get_object()
             if order.status == Order.Status.ORDER_CREATED:
-                order.status = Order.Status.PENDING_RESTAURANT_CONFIRMATION
-                order.save()
-                return Response({'message': 'Order status updated to PENDING_RESTAURANT_CONFIRMATION'}, status=status.HTTP_200_OK)
+                handle_order_status_change(order.pk, Order.Status.PENDING_BUSINESS_CONFIRMATION)
+                return Response({'message': 'Order status updated to PENDING_BUSINESS_CONFIRMATION'}, status=status.HTTP_200_OK)
             return Response({'error': 'Order cannot be continued'}, status=status.HTTP_400_BAD_REQUEST)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
     def list(self, request, *args, **kwargs):
-        print(f"Request user: {request.user}")
-        # customer = CustomerProfile.objects.filter(user=request.user).first()
         queryset = self.get_queryset()
-        if request.user.user_type == 'restaurant_staff':
+        if request.user.user_type == 'business_staff':
             serializer = OrderDetailSerializer(queryset, many=True, context={'request': request})
         else:
             serializer = OrderSerializer(queryset, many=True, context={'request': request})
@@ -135,18 +131,17 @@ class OrderViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
     
 
-# custom endpoint to get orders for a specific restaurant
+# custom endpoint to get orders for a specific business
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
-@permission_classes([IsAuthenticated, IsRestaurantStaffByPk])
+@permission_classes([IsAuthenticated, IsBusinessStaffByPk])
 def order_detail(request, pk=None, order_pk=None):
-    restaurant = Restaurant.objects.get(pk=pk) # This gets the Restaurant instance for the given pk
-    print(f"DEBUG: Processing request for Restaurant ID: {restaurant.id}")
+    business = Business.objects.get(pk=pk)
     
     try:
-        # Ensure the order belongs to this specific restaurant
-        order = Order.objects.get(pk=order_pk, restaurant=restaurant)
+        # Ensure the order belongs to this specific business
+        order = Order.objects.get(pk=order_pk, business=business)
     except Order.DoesNotExist:
-        return Response({"detail": "Order not found for this restaurant."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"detail": "Order not found for this business."}, status=status.HTTP_404_NOT_FOUND)
 
     if request.method == 'GET':
         serializer = OrderDetailSerializer(order, context={'request': request})
@@ -160,44 +155,17 @@ def order_detail(request, pk=None, order_pk=None):
     #     return Response(serializer.data)
     
     elif request.method == 'PATCH':
-        print(f"DEBUG: PATCH request data: {request.data}")
-        # --- Capture old status before applying partial update ---
-        old_status = order.status
-        
         serializer = OrderDetailSerializer(order, data=request.data, partial=True, context={'request': request})
         serializer.is_valid(raise_exception=True)
         
-        # --- Save the order with updated data ---
-        serializer.save() # This updates the order instance and saves to DB
-
-        # since accepted is an intermediate state, we need to handle it
-        if order.status == Order.Status.ACCEPTED:
-            # switch to pending payment
-            order.status = Order.Status.PENDING_PAYMENT
-            order.save(update_fields=['status'])
-
-        # --- Conditional Trigger for Driver Assignment ---
-        # Check if the 'status' field was part of the PATCH request data
-        # AND if the new status is one that triggers assignment.
-        # AND if the status actually changed to avoid re-triggering.
-        
-        # We assume the PATCH request will include 'status': 'RESTAURANT_ACCEPTED' or 'PREPARING'
-        # and Order.OrderStatus.PENDING_RESTAURANT_ACCEPTANCE is the initial state.
-        
-        # Check if the status has changed AND it's a trigger status
-        # flow has been changed to accepted - pending payment - paid - assign driver
-        # this is no longer needed
-        print(f"DEBUG: Old status: {old_status}, New status: {order.status}")
-        # if order.status != old_status and \
-        #    order.status in [Order.Status.PAID]:
-            
-        #     print(f"DEBUG: Order {order.id} status changed from {old_status} to {order.status}. Initiating driver assignment.")
-            
-        #     # Call the assignment service.
-        #     # Since assign_order_to_driver_service is @sync_to_async, it will run off the main event loop
-        #     # The @action decorated view is synchronous by default, so direct call is fine.
-        #     assign_order_to_driver_service(order.id)
-            
+        new_status = request.data.get('status')
+        if new_status and new_status != order.status:
+            order = handle_order_status_change(order.pk, new_status)
+            if order.status == Order.Status.ACCEPTED:
+                order = handle_order_status_change(order.pk, Order.Status.PENDING_PAYMENT)
+            serializer = OrderDetailSerializer(order, context={'request': request})
+        else:
+            serializer.save()
 
         return Response(serializer.data)
     

@@ -70,6 +70,8 @@ INSTALLED_APPS = [
     # 'notifications',  # Notifications app
     'discounts',  # Discounts app
     'reviews',  # Reviews app
+    'businesses',  # New business app
+    'catalog',  # New catalog app
     'django.contrib.gis',  # For geographic data
     'channels',  # For WebSocket support
     'corsheaders',  # CORS headers for cross-origin requests

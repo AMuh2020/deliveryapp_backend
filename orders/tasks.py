@@ -4,106 +4,80 @@ from .models import Order, DriverOrderAssignment
 from django.utils import timezone
 
 
-ORDER_RESTAURANT_ACCEPT_TIMEOUT = 300  # 5 minutes
+ORDER_BUSINESS_ACCEPT_TIMEOUT = 300  # 5 minutes
 ORDER_DRIVER_ASSIGN_TIMEOUT = 15  # 15 seconds
 ORDER_LOOKING_FOR_DRIVER_TIMEOUT = 300  # 5 minutes
 
-# restaurant order acceptance timer
+# business order acceptance timer
 @shared_task(bind=True)
-def restaurant_order_acceptance_timer(self, order_id):
+def business_order_acceptance_timer(self, order_id):
     """
-    Task to handle the restaurant order acceptance timeout.
-    order_id: The ID of the order object.
+    Task to handle the business order acceptance timeout.
+    This task should be called with a countdown (e.g., 300s).
     """
-    print(f'Started restaurant order acceptance timer for order {order_id}')
+    from .services import handle_order_status_change
+    print(f'Checking business order acceptance for order {order_id}')
     
-    # Wait for the timeout period
-    time.sleep(ORDER_RESTAURANT_ACCEPT_TIMEOUT)
-    # time.sleep(5)
-
-    # Check the order status after timeout
     try:
         order = Order.objects.get(pk=order_id)
-        if order.status == Order.Status.PENDING_RESTAURANT_CONFIRMATION:
-            # Restaurant didn't accept in time
-            order.status = Order.Status.CANCELLED_BY_RESTAURANT
-            order.cancelled_reason = "Restaurant did not accept the order in time."
-            order.save()
-            print(f"Order {order_id} cancelled due to restaurant timeout")
-        else:
-            print(f"Order {order_id} was already processed (status: {order.status})")
+        if order.status == Order.Status.PENDING_BUSINESS_CONFIRMATION:
+            handle_order_status_change(order_id, Order.Status.CANCELLED_BY_BUSINESS)
+            order.cancelled_reason = "Business did not accept the order in time."
+            order.save(update_fields=['cancelled_reason'])
+            print(f"Order {order_id} cancelled due to business timeout")
     except Order.DoesNotExist:
-        print(f"Order with id {order_id} not found.")
+        print(f"Order {order_id} not found.")
     
-    return f"Restaurant timer completed for order {order_id}"
+    return f"Business timer completed for order {order_id}"
 
 # driver order assignment timer
 @shared_task(bind=True)
 def driver_order_assignment_timer(self, order_id, driver_id):
     """
-    Task to handle the driver order assignment timeout. Driver has 15 seconds to accept the order.
-    order_id: The ID of the order object.
-    driver_id: The ID of the driver object.
+    Task to handle the driver order assignment timeout.
+    This task should be called with a countdown (e.g., 15s).
     """
-    print(f'Started driver order assignment timer for order {order_id} and driver {driver_id}')
-    
-    # Wait for the timeout period
-    time.sleep(ORDER_DRIVER_ASSIGN_TIMEOUT)
-
-    # Check if driver has accepted the order
+    from .services import assign_order_to_driver_service
     try:
         assignment = DriverOrderAssignment.objects.get(order_id=order_id, driver_id=driver_id)
-        if assignment.status != DriverOrderAssignment.DriverOrderStatus.ACCEPTED:
-            # Driver didn't accept in time, mark as rejected
+        if assignment.status == DriverOrderAssignment.DriverOrderStatus.PENDING:
             assignment.status = DriverOrderAssignment.DriverOrderStatus.REJECTED
             assignment.decision_at = timezone.now()
             assignment.save()
             print(f"Driver {driver_id} timed out on order {order_id}, marked as rejected")
-            # Note: Reassigning new driver is handled in model pre_save signal
-        else:
-            print(f"Driver {driver_id} already accepted order {order_id}")
+            # Try to assign another driver
+            assign_order_to_driver_service(order_id)
     except DriverOrderAssignment.DoesNotExist:
-        print(f"Assignment with order id {order_id} and driver id {driver_id} not found.")
+        print(f"Assignment for order {order_id} and driver {driver_id} not found.")
     
-    return f"Driver timer completed for order {order_id}, driver {driver_id}"
+    return f"Driver timer completed for order {order_id}"
 
 # looking for driver timer
 @shared_task(bind=True)
 def looking_for_driver_timer(self, order_id):
     """
-    Task to handle the driver looking for order timeout.
-    order_id: The ID of the order object.
+    Task to handle the driver search timeout. 
+    This task should be called with a countdown (e.g., 300s).
     """
-    print(f'Started looking for driver timer for order {order_id}')
-    
-    # Wait for the timeout period
-    time.sleep(ORDER_LOOKING_FOR_DRIVER_TIMEOUT)
-    # time.sleep(5)  # For testing purposes, reduce the wait time
-
-    # Check if order progressed or not
     try:
         order = Order.objects.get(pk=order_id)
         if order.status == Order.Status.PAID:
-            # No driver was found in time
-            order.status = Order.Status.CANCELLED_BY_SYSTEM
-            order.cancelled_reason = "No Driver was found"
-            order.save()
+            from .services import handle_order_status_change
+            handle_order_status_change(order_id, Order.Status.CANCELLED_BY_SYSTEM)
+            order.cancelled_reason = "No driver was found within the time limit."
+            order.save(update_fields=['cancelled_reason'])
             print(f"Order {order_id} cancelled - no driver found")
-        else:
-            print(f"Order {order_id} progressed beyond PAID status (status: {order.status})")
     except Order.DoesNotExist:
-        print(f"Order with id {order_id} not found.")
+        print(f"Order {order_id} not found.")
     
     return f"Driver search timer completed for order {order_id}"
 
 @shared_task(bind=True)
 def no_driver_found_reset(self, order_id):
     """
-    Task if no driver currently online, holds for 10 seconds, then attempts to find a driver again
+    Retries driver assignment if no driver was found.
+    This task should be called with a countdown (e.g., 10s).
     """
     from .services import assign_order_to_driver_service
-    time.sleep(10)
-    print(f"Attempting to find a driver for order {order_id} after waiting")
-    # Logic to find a driver goes here
-    # This could be a call to the assign_order_to_driver_service function
+    print(f"Retrying driver assignment for order {order_id}")
     assign_order_to_driver_service(order_id)

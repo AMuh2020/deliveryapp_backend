@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _ # For translatable string
 
 from .models import (
     CustomUser, 
-    RestaurantStaffProfile, 
+    BusinessStaffProfile, 
     CustomerProfile, 
     DriverProfile,
     OTP,
@@ -64,7 +64,7 @@ class OTPAdmin(admin.ModelAdmin):
 admin.site.register(CustomUser, CustomUserAdmin)
 
 # --- Register other models if needed ---
-admin.site.register(RestaurantStaffProfile)
+admin.site.register(BusinessStaffProfile)
 admin.site.register(CustomerProfile)
 admin.site.register(DriverProfile)
 admin.site.register(OTP, OTPAdmin)

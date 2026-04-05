@@ -3,8 +3,8 @@ from .models import Order, OrderItem, OrderItemChoices, OrderItemOption
 from users.models import CustomerProfile
 from locations.models import Address
 from locations.serializers import AddressSerializer
-from restaurants.models import Restaurant, MenuItemOption, OptionChoice, MenuItem
-from restaurants.serializers import RestaurantSerializer
+from businesses.serializers import BusinessSerializer
+from catalog.serializers import ProductSerializer, OptionChoiceSerializer
 from .utils import generate_delivery_confirm_code
 from django.utils import timezone
 
@@ -15,20 +15,14 @@ class OrderItemSerializer(serializers.ModelSerializer):
     
     def to_representation(self, instance):
         representation = super().to_representation(instance)
-        # Add menu item details to the order item representation
-        if instance.menu_item:
-            representation['menu_item'] = {
-                'id': instance.menu_item.id,
-                'name': instance.menu_item.name,
-                'description': instance.menu_item.description,
-                'image': instance.menu_item.image.url if instance.menu_item.image else None,
-                'price': str(instance.menu_item.price)  # Convert Decimal to string for JSON serialization
-            }
+        # Add product details to the order item representation
+        if instance.product:
+            representation['product'] = ProductSerializer(instance.product).data
         return representation
 
 # TODO: split into separate serializers for each user type
 class OrderSerializer(serializers.ModelSerializer):
-    restaurant = RestaurantSerializer(read_only=True)
+    business = BusinessSerializer(read_only=True)
     items = OrderItemSerializer(many=True, read_only=True)
     delivery_address = AddressSerializer(read_only=True)
     driver_name = serializers.CharField(source='driver.user.get_full_name', read_only=True)
@@ -39,26 +33,8 @@ class OrderSerializer(serializers.ModelSerializer):
     
     def to_representation(self, instance):
         representation = super().to_representation(instance)
-        # Add customer details to the order representation
-        # if instance.customer:
-        #     representation['customer'] = {
-        #         'id': instance.customer.id,
-        #         'name': instance.customer.user.get_full_name(),
-        #         'email': instance.customer.user.email,
-        #         'phone_number': instance.customer.phone_number
-        #     }
-        # print(f"Instance customer: {instance.customer}")
-        if instance.restaurant:
-            representation['restaurant'] = RestaurantSerializer(instance.restaurant).data
-        # print(f'context: {self.context}')
-        # Add delivery address details to the order representation
-        request = self.context.get('request', None)
-        # print(request)
-        # if request and request.user.user_type == "customer":
-        #     print(f"Request user: {request.user}")
-        #     if instance.delivery_address:
-        #         representation['delivery_address'] = AddressSerializer(instance.delivery_address).data
-
+        if instance.business:
+            representation['business'] = BusinessSerializer(instance.business).data
         return representation
         
 
@@ -67,18 +43,12 @@ class OrderItemSendSerializer(serializers.ModelSerializer):
         model = OrderItem
         fields = '__all__'
     
-    # add menu item details to the order item
+    # add product details to the order item
     def to_representation(self, instance):
         representation = super().to_representation(instance)
-        menu_item = instance.menu_item
-        if menu_item:
-            representation['menu_item'] = {
-                'id': menu_item.id,
-                'name': menu_item.name,
-                'description': menu_item.description,
-                'image': menu_item.image.url if menu_item.image else None,
-                'price': str(menu_item.price)  # Convert Decimal to string for JSON serialization
-            }
+        product = instance.product
+        if product:
+            representation['product'] = ProductSerializer(product).data
         return representation
 
 class OrderItemChoicesSerializer(serializers.ModelSerializer):
@@ -112,7 +82,7 @@ class OrderItemCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
         fields = [
-            'menu_item', 'unit_price', 'quantity', 'special_instructions', 'options'
+            'product', 'unit_price', 'quantity', 'special_instructions', 'options'
         ]
 
     def validate_options(self, value):
@@ -131,35 +101,31 @@ class OrderItemCreateSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         print(f"Creating order item with data: {validated_data}")
-        order = validated_data.pop('order', None)  # Get the order if provided
-        menu_item = validated_data['menu_item']
+        order = validated_data.pop('order', None)
+        product = validated_data['product']
         order_price = validated_data['unit_price']
         quantity = validated_data.get('quantity', 1)
         special_instructions = validated_data.get('special_instructions', '')
         options_data = validated_data.get('options', [])
 
-        # print(f'{menu_item}, {order_price}')
-
-        # menu_item = MenuItem.objects.get(menu_item=menu_item)
         order_item = OrderItem.objects.create(
-            order=order,  # Set the order if provided
-            menu_item=menu_item,
-            product_name=menu_item.name,
+            order=order,
+            product=product,
+            product_name=product.name,
             quantity=quantity,
             unit_price=order_price,
             special_instructions=special_instructions
         )
-        # Process options if provided
         for option_data in options_data:
             print(f"Processing option data: {option_data}")
-            menu_item_option = option_data.get('option_id')
+            option_id = option_data.get('option_id')
             option_name = option_data.get('name', '')
             price_impact = option_data.get('price_impact', 0.00)
             selected_choices = option_data.get('selected_choices', [])
             order_item_option = OrderItemOption.objects.create(
                 order_item=order_item,
                 option_name=option_name,
-                menu_option=menu_item_option,
+                option_id=option_id,
                 price_impact=price_impact,
             )
             # Create OrderItemChoices for each selected choice
@@ -167,15 +133,10 @@ class OrderItemCreateSerializer(serializers.ModelSerializer):
                 print(f"Creating choice for option {option_name}: {choice}")
                 OrderItemChoices.objects.create(
                     option=order_item_option,
-                    choice=OptionChoice.objects.get(id=choice['id']),
+                    choice_id=choice['id'],
                     choice_name=choice['name'],
-                    choice_price_impact=choice.get('price_impact', 0.00)  # Default to 0.00 if not provided
+                    choice_price_impact=choice.get('price_impact', 0.00)
                 )
-        
-        # Return the created order item and its options
-        # order_item.options = options_data  # Add options to the order item for response
-        # order_item.save()  # Save the order item with options
-        print(f"Order item created: {order_item}")
         return order_item
 
 class OrderCreateSerializer(serializers.ModelSerializer):
@@ -189,7 +150,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = [
-            'restaurant', 'delivery_address',
+            'business', 'delivery_address',
             'special_instructions', 'items', 'delivery_confirm_code'
         ]
 
@@ -221,12 +182,12 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         print(f"Subtotal amount calculated: {subtotal_amount}")
         order.subtotal_amount = subtotal_amount
 
-        # get the restaurant from the order
-        restaurant = order.restaurant
-        order.own_riders = restaurant.own_riders
-        if restaurant.own_riders:
-            delivery_fee = restaurant.delivery_fee
-            rider_cash_on_delivery = restaurant.rider_cash_on_delivery
+        # get the business from the order
+        business = order.business
+        order.own_riders = business.own_riders
+        if business.own_riders:
+            delivery_fee = 0.00 # Businesses with own riders handle fee separately for now
+            rider_cash_on_delivery = False
         else:
             # dynamic distance calculations
             # ranges, 2km, 4km, 6km
@@ -304,44 +265,28 @@ class OrderItemOptionSerializer(serializers.ModelSerializer):
         model = OrderItemOption
         fields = ['id', 'option_name', 'option_choices', 'price_impact']
 
-# --- 3. Nested: MenuItem for Order context ---
-# A simplified MenuItem serializer to be nested within OrderItem.
-class MenuItemForOrderSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = MenuItem
-        fields = ['id', 'name', 'price', 'description', 'image'] # Include fields relevant to the order view
+# --- 3. Nested: Product details for Order context ---
+# (Using ProductSerializer instead)
 
-# --- 4. Main Nested Layer: OrderItem ---
-# This serializer captures each individual item in an order,
-# including its menu item details and all selected options for that item.
 class OrderDetailItemSerializer(serializers.ModelSerializer):
-    # Nest MenuItemForOrderSerializer to get all details of the menu item
-    menu_item = MenuItemForOrderSerializer(read_only=True)
-    
-    # Nest OrderItemOptionSerializer to show selected options for this specific order item
+    product = ProductSerializer(read_only=True)
     selected_options = OrderItemOptionSerializer(many=True, read_only=True)
 
     class Meta:
         model = OrderItem
-        fields = ['id', 'menu_item', 'quantity', 'unit_price', 'selected_options']
+        fields = ['id', 'product', 'quantity', 'unit_price', 'selected_options']
 
-# --- 5. Top Level: Order Detail Serializer ---
-# This serializer provides all order details, including all its items,
-# and for each item, its menu item details and all selected options.
 class OrderDetailSerializer(serializers.ModelSerializer):
-    # Nest OrderItemSerializer to get all items in the order
     items = OrderDetailItemSerializer(many=True, read_only=True)
-    
-    # Optionally, include restaurant name
-    restaurant_name = serializers.CharField(source='restaurant.name', read_only=True)
+    business_name = serializers.CharField(source='business.name', read_only=True)
 
     class Meta:
         model = Order
         fields = [
-            'id', 'restaurant_name',
+            'id', 'business_name',
             'total_amount', 'status', 'order_date', 'created_at', 'updated_at','paid_at','accepted_at',
             'assigned_at', 'ready_at', 'delivered_at', 'cancelled_at',
-            'items' # This will contain the full nested structure
+            'items'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'paid_at','accepted_at', 'assigned_at', 'delivered_at', 'cancelled_at']
 

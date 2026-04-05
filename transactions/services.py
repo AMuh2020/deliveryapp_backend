@@ -4,14 +4,14 @@ from django.contrib.contenttypes.models import ContentType
 import requests
 from django.conf import settings
 from django.utils import timezone
-# paying restaurant
-def pay_restaurant(order, restaurant, amount):
+# paying business
+def pay_business(order, business, amount):
     """
-    Function to handle the logic of paying the restaurant for an order.
+    Function to handle the logic of paying the business for an order.
     This function will be synchronous as it interacts directly with the ORM.
     """
-    if not restaurant.paystack_recipient_code:
-        print(f"Restaurant {restaurant.name} does not have a Paystack recipient code.")
+    if not business.paystack_recipient_code:
+        print(f"Business {business.name} does not have a Paystack recipient code.")
         return False
     
     # TODO: logic here to take out paystack fees https://paystack.com/pricing
@@ -22,23 +22,18 @@ def pay_restaurant(order, restaurant, amount):
     elif amount > 50000:
         amount -= 50
 
-    # take out the commission
-    # commission_percentage = 0.05  # Assuming a 5% commission
-    # print(f"DEBUG: Commission for restaurant {restaurant.name}: {amount * commission_percentage}")
-    # amount -= amount * commission_percentage
-    # print(f"DEBUG: Amount after commission for restaurant {restaurant.name}: {amount}")
-    # Logic to pay the restaurant
-    restaurant_payout_transaction = Transaction.objects.create(
+    # Logic to pay the business
+    business_payout_transaction = Transaction.objects.create(
         order=order,
-        transaction_type=Transaction.TransactionType.RESTAURANT_PAYOUT,
+        transaction_type=Transaction.TransactionType.BUSINESS_PAYOUT,
         amount=-amount,
         currency='NGN',
         status=Transaction.TransactionStatus.PENDING,
         transaction_date=timezone.now(),
         psp_reference=uuid6.uuid7,
-        destination_content_type=ContentType.objects.get_for_model(restaurant),
-        destination_object_id=restaurant.id,
-        notes=f"Restaurant payout initiated at {timezone.now()} for restaurant {str(restaurant)} for order {str(order)}"
+        destination_content_type=ContentType.objects.get_for_model(business),
+        destination_object_id=business.id,
+        notes=f"Business payout initiated at {timezone.now()} for business {str(business)} for order {str(order)}"
     )
 
     # transfer request to paystack
@@ -52,21 +47,20 @@ def pay_restaurant(order, restaurant, amount):
             json={
                 'source': 'balance',
                 'amount': int(amount * 100),  # Convert to kobo
-                'reference': restaurant_payout_transaction.psp_reference,
+                'reference': business_payout_transaction.psp_reference,
                 'currency': 'NGN',
-                'recipient': restaurant.paystack_recipient_code,  # Assuming restaurant has a paystack recipient code
+                'recipient': business.paystack_recipient_code,
             }
         )
-        response.raise_for_status()  # Raise an error for HTTP errors
+        response.raise_for_status()
     except requests.RequestException as e:
-        restaurant_payout_transaction.status = Transaction.TransactionStatus.FAILED
-        restaurant_payout_transaction.error_message = str(e)
-        restaurant_payout_transaction.save()
+        business_payout_transaction.status = Transaction.TransactionStatus.FAILED
+        business_payout_transaction.error_message = str(e)
+        business_payout_transaction.save()
         return False
 
-    # If successful, update the transaction status
-    restaurant_payout_transaction.status = Transaction.TransactionStatus.COMPLETED
-    restaurant_payout_transaction.save()
+    business_payout_transaction.status = Transaction.TransactionStatus.COMPLETED
+    business_payout_transaction.save()
     return True
 
 def pay_driver(order, driver, amount):

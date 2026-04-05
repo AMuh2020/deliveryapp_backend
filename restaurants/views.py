@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from orders.serializers import OrderSerializer, OrderDetailSerializer
 from orders.models import Order
-from users.models import RestaurantStaffProfile
+from users.models import BusinessStaffProfile
 from django.forms.models import model_to_dict
 from .permissions import IsRestaurantStaff, IsRestaurantStaffByPk
 from django.contrib.auth import get_user_model
@@ -58,8 +58,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_401_UNAUTHORIZED
             )
         try:
-            RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
-        except RestaurantStaffProfile.DoesNotExist:
+            BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+        except BusinessStaffProfile.DoesNotExist:
             return Response(
                 {"detail": "You do not have permission to perform this action."}, 
                 status=status.HTTP_403_FORBIDDEN
@@ -83,9 +83,9 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         is_staff = False
         if request.user.is_authenticated:
             try:
-                RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+                BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
                 is_staff = True
-            except RestaurantStaffProfile.DoesNotExist:
+            except BusinessStaffProfile.DoesNotExist:
                 pass
         
         menu_categories = MenuCategory.objects.filter(restaurant=restaurant)
@@ -262,17 +262,17 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         
         # Check if user is a manager
         try:
-            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            user_profile = BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
             if user_profile.role != 'manager' and not request.user.is_superuser:
                 return Response({"error": "Only restaurant managers can view staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             if not request.user.is_superuser:
                 return Response({"error": "You do not have permission to view staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
         
         # Get all staff profiles for this restaurant
-        staff_profiles = RestaurantStaffProfile.objects.filter(restaurant=restaurant).select_related('user')
+        staff_profiles = BusinessStaffProfile.objects.filter(restaurant=restaurant).select_related('user')
         
         # Get user data
         staff_users = [profile.user for profile in staff_profiles]
@@ -287,11 +287,11 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         
         # Check if user is a manager
         try:
-            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            user_profile = BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
             if user_profile.role != 'manager' and not request.user.is_superuser:
                 return Response({"error": "Only restaurant managers can create staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             if not request.user.is_superuser:
                 return Response({"error": "You do not have permission to create staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
@@ -316,11 +316,11 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         
         # Check if user is a manager
         try:
-            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            user_profile = BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
             if user_profile.role != 'manager' and not request.user.is_superuser:
                 return Response({"error": "Only restaurant managers can manage staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             if not request.user.is_superuser:
                 return Response({"error": "You do not have permission to manage staff accounts"}, 
                                status=status.HTTP_403_FORBIDDEN)
@@ -330,8 +330,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         try:
             staff_user = User.objects.get(id=user_id)
             # Verify this user is a staff of this restaurant
-            RestaurantStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
-        except (User.DoesNotExist, RestaurantStaffProfile.DoesNotExist):
+            BusinessStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
+        except (User.DoesNotExist, BusinessStaffProfile.DoesNotExist):
             return Response({"error": "Staff account not found for this restaurant"}, 
                            status=status.HTTP_404_NOT_FOUND)
         
@@ -363,11 +363,11 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         # Check if user is a manager or the staff member themselves
         is_self_update = request.user.id == user_id
         try:
-            user_profile = RestaurantStaffProfile.objects.get(user=request.user, restaurant=restaurant)
+            user_profile = BusinessStaffProfile.objects.get(user=request.user, restaurant=restaurant)
             if user_profile.role != 'manager' and not is_self_update and not request.user.is_superuser:
                 return Response({"error": "Only restaurant managers can change staff passwords"}, 
                                status=status.HTTP_403_FORBIDDEN)
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             if not request.user.is_superuser:
                 return Response({"error": "You do not have permission to change staff passwords"}, 
                                status=status.HTTP_403_FORBIDDEN)
@@ -377,8 +377,8 @@ class RestaurantViewSet(viewsets.ModelViewSet):
         try:
             staff_user = User.objects.get(id=user_id)
             # Verify this user is a staff of this restaurant
-            RestaurantStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
-        except (User.DoesNotExist, RestaurantStaffProfile.DoesNotExist):
+            BusinessStaffProfile.objects.get(user=staff_user, restaurant=restaurant)
+        except (User.DoesNotExist, BusinessStaffProfile.DoesNotExist):
             return Response({"error": "Staff account not found for this restaurant"}, 
                            status=status.HTTP_404_NOT_FOUND)
         

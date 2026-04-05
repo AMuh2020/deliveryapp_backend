@@ -5,14 +5,14 @@ from rest_framework.authtoken.models import Token
 from .serializers import (
     SignInSerializer, 
     CustomerSignUpSerializer,
-    RestaurantStaffProfileSerializer, 
+    BusinessStaffProfileSerializer, 
     OTPSerializer, 
     CustomerAccountManagementSerializer
 )
 from .models import LoginErrorLog
 from locations.models import Address
 from locations.serializers import AddressSerializer
-from .models import RestaurantStaffProfile, CustomerProfile, OTP
+from .models import BusinessStaffProfile, CustomerProfile, OTP
 from rest_framework.decorators import action
 from .helpers import generate_otp_code
 from .services import send_otp_code
@@ -90,7 +90,7 @@ class SignInView(generics.GenericAPIView):
                     try:
                         if user_type in ['customer', 'driver']:
                             user_exists = self.User.objects.filter(phone_number=identifier, user_type=user_type).exists()
-                        elif user_type == 'restaurant_staff':
+                        elif user_type == 'business_staff':
                             user_exists = self.User.objects.filter(email=identifier, user_type=user_type).exists()
                         else:
                             user_exists = False
@@ -176,19 +176,19 @@ class SignInView(generics.GenericAPIView):
                     #     print(f"[AUTH ERROR] SignInView - Error retrieving customer addresses: {str(e)}")
                     #     data['addresses'] = []
                         
-                elif user.user_type == 'restaurant_staff':
-                    print(f"[AUTH DEBUG] SignInView - Processing restaurant staff profile for user: {user.username}")
+                elif user_type == 'business_staff':
+                    print(f"[AUTH DEBUG] SignInView - Processing business staff profile for user: {user.username}")
                     try:
-                        # get restaurant profile data
-                        profile = RestaurantStaffProfile.objects.get(user=user)
-                        print(f"[AUTH DEBUG] SignInView - Restaurant staff profile found for user: {user.username}")
-                        profile_serializer = RestaurantStaffProfileSerializer(profile)
+                        # get business profile data
+                        profile = BusinessStaffProfile.objects.get(user=user)
+                        print(f"[AUTH DEBUG] SignInView - Business staff profile found for user: {user.username}")
+                        profile_serializer = BusinessStaffProfileSerializer(profile)
                         data['staff_details'] = profile_serializer.data
-                    except RestaurantStaffProfile.DoesNotExist:
-                        print(f"[AUTH ERROR] SignInView - Restaurant staff profile not found for user: {user.username}")
+                    except BusinessStaffProfile.DoesNotExist:
+                        print(f"[AUTH ERROR] SignInView - Business staff profile not found for user: {user.username}")
                         return Response({'message': 'Staff profile not found'}, status=status.HTTP_404_NOT_FOUND)
                     except Exception as e:
-                        print(f"[AUTH ERROR] SignInView - Error retrieving restaurant staff profile: {str(e)}")
+                        print(f"[AUTH ERROR] SignInView - Error retrieving business staff profile: {str(e)}")
                         return Response({'message': f'Error retrieving staff profile: {str(e)}'}, 
                                       status=status.HTTP_500_INTERNAL_SERVER_ERROR)
                 

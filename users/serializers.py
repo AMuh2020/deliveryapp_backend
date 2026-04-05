@@ -1,11 +1,11 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import CustomerProfile, RestaurantStaffProfile, OTP
+from .models import CustomerProfile, BusinessStaffProfile, OTP
 
 class SignInSerializer(serializers.Serializer):
     identifier = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, required=False)
-    user_type = serializers.ChoiceField(choices=['customer', 'driver', 'restaurant_staff'], required=False)
+    user_type = serializers.ChoiceField(choices=['customer', 'driver', 'business_staff'], required=False)
     fcm_token = serializers.CharField(required=False, allow_blank=True)
     token = serializers.CharField(required=False, allow_blank=True)
 
@@ -47,11 +47,11 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
         # CustomerProfile.objects.create(user=user)
         return user
 
-class RestaurantStaffProfileSerializer(serializers.ModelSerializer):
-    restaurant_name = serializers.CharField(source='restaurant.name', read_only=True)
+class BusinessStaffProfileSerializer(serializers.ModelSerializer):
+    business_name = serializers.CharField(source='business.name', read_only=True)
     class Meta:
-        model = RestaurantStaffProfile
-        fields = ['restaurant', 'role', 'restaurant_name']
+        model = BusinessStaffProfile
+        fields = ['business', 'role', 'business_name']
 
 class CustomerAccountManagementSerializer(serializers.ModelSerializer):
     """

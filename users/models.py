@@ -1,6 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
-from restaurants.models import Restaurant
+from businesses.models import Business
 from django.contrib.gis.db import models as gis_models
 import uuid6
 
@@ -23,9 +23,9 @@ class CustomUserManager(BaseUserManager):
             gen_username = 'user_' + identifier
             # Normalize the phone number if needed (e.g., remove spaces, add country code prefix)
             user = self.model(username=gen_username, phone_number=identifier, user_type=user_type, **extra_fields)
-        elif user_type == 'restaurant_staff':
+        elif user_type == 'business_staff':
             if not identifier:
-                raise ValueError('Users of type restaurant_staff must have an email')
+                raise ValueError('Users of type business_staff must have an email')
             identifier = self.normalize_email(identifier) # Normalize email for consistency
             user = self.model(email=identifier, user_type=user_type, **extra_fields)
         else: # For admin, we'll use username as normal
@@ -76,7 +76,7 @@ class CustomUser(AbstractUser):
     USER_TYPE_CHOICES = (
         ('customer', 'Customer'),
         ('driver', 'Driver'),
-        ('restaurant_staff', 'Restaurant Staff'),
+        ('business_staff', 'Business Staff'),
         ('admin', 'Admin'),
     )
     id = models.UUIDField(primary_key=True, default=uuid6.uuid7, editable=False)
@@ -92,7 +92,7 @@ class CustomUser(AbstractUser):
     is_test_user = models.BooleanField(default=False)  # To identify test users
 
     def __str__(self):
-        if self.user_type == 'restaurant_staff' and self.email:
+        if self.user_type == 'business_staff' and self.email:
             return f"{self.email} ({self.user_type})"
         elif self.phone_number:
             return f"{self.phone_number} ({self.user_type})"
@@ -158,17 +158,17 @@ class DriverProfile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-class RestaurantStaffProfile(models.Model):
-    RESTAURANT_ROLES=(
+class BusinessStaffProfile(models.Model):
+    BUSINESS_ROLES=(
         ("staff", "Staff"),
         ("manager", "Manager")
     )
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
-    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name='restaurant_profile')
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='staff_profiles')
     # TODO: add roles like manager and staff
-    role = models.CharField(max_length=20, choices=RESTAURANT_ROLES, default='staff' )
+    role = models.CharField(max_length=20, choices=BUSINESS_ROLES, default='staff' )
     def __str__(self):
-        return f"Profile of {self.user.first_name}, for restaurant {self.restaurant.name}"
+        return f"Profile of {self.user.first_name}, for business {self.business.name}"
     
 
 class OTP(models.Model):

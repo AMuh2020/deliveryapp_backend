@@ -51,7 +51,7 @@ class Transaction(models.Model):
     class TransactionType(models.TextChoices):
         CUSTOMER_PAYMENT = 'customer_payment', 'Customer Payment'
         DRIVER_PAYOUT = 'driver_payout', 'Driver Payout'
-        RESTAURANT_PAYOUT = 'restaurant_payout', 'Restaurant Payout'
+        BUSINESS_PAYOUT = 'business_payout', 'Business Payout'
         REFUND = 'refund', 'Refund'
         PLATFORM_FEE = 'platform_fee', 'Platform Fee'
         PAYMENT_PROCESSOR_FEE = 'payment_processor_fee', 'Payment Processor Fee'
@@ -142,28 +142,20 @@ class Transaction(models.Model):
 
     def __str__(self):
         source_str = "Platform"
-        if self.source_entity_type and self.source_object_id:
-            # Safely get model name, handle potential missing content type or object
+        if self.source_content_type and self.source_object_id:
             try:
-                source_model_name = self.source_entity_type.model.capitalize()
+                source_model_name = self.source_content_type.model.capitalize()
                 source_str = f"{source_model_name} {self.source_object_id}"
-            except ContentType.DoesNotExist:
-                source_str = f"Unknown Source Type (ID: {self.source_object_id})"
-        elif self.source_entity_type is None and self.source_object_id is None:
-            # This case implies 'Platform' if source_entity_type and source_object_id are both null
-            # You might define a specific ContentType for 'Platform' if you want explicit GFK links to it.
-            source_str = "Platform"
-
+            except Exception:
+                source_str = f"Unknown Source (ID: {self.source_object_id})"
+        
         dest_str = "Platform"
-        if self.destination_entity_type and self.destination_object_id:
+        if self.destination_content_type and self.destination_object_id:
             try:
-                dest_model_name = self.destination_entity_type.model.capitalize()
+                dest_model_name = self.destination_content_type.model.capitalize()
                 dest_str = f"{dest_model_name} {self.destination_object_id}"
-            except ContentType.DoesNotExist:
-                dest_str = f"Unknown Destination Type (ID: {self.destination_object_id})"
-        elif self.destination_entity_type is None and self.destination_object_id is None:
-            dest_str = "Platform"
-
+            except Exception:
+                dest_str = f"Unknown Destination (ID: {self.destination_object_id})"
 
         return (f"Transaction {self.id} ({self.transaction_type}) from {source_str} "
                 f"to {dest_str} - {self.amount} {self.currency} - {self.status}")

@@ -1,8 +1,8 @@
-# your_app_name/routing.py
+# locations/routing.py
 from django.urls import re_path
 
-from .consumers import DriverConsumer
-from .customer_consumer import CustomerConsumer
+from .consumers.driver_consumer import DriverConsumer
+from .consumers.customer_consumer import CustomerConsumer
 
 websocket_urlpatterns = [
     re_path(r'^ws/driver/$', DriverConsumer.as_asgi()),

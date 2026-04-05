@@ -1,6 +1,6 @@
 # permissions.py
 from rest_framework.permissions import BasePermission
-from users.models import RestaurantStaffProfile
+from users.models import BusinessStaffProfile
 
 class IsRestaurantStaff(BasePermission):
     """
@@ -13,9 +13,9 @@ class IsRestaurantStaff(BasePermission):
         
         # obj is the Restaurant instance
         try:
-            RestaurantStaffProfile.objects.get(user=request.user, restaurant=obj)
+            BusinessStaffProfile.objects.get(user=request.user, restaurant=obj)
             return True
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             return False
 
 class IsRestaurantStaffByPk(BasePermission):
@@ -32,7 +32,7 @@ class IsRestaurantStaffByPk(BasePermission):
         if not restaurant_pk:
             return False
         try:
-            RestaurantStaffProfile.objects.get(user=request.user, restaurant_id=restaurant_pk)
+            BusinessStaffProfile.objects.get(user=request.user, restaurant_id=restaurant_pk)
             return True
-        except RestaurantStaffProfile.DoesNotExist:
+        except BusinessStaffProfile.DoesNotExist:
             return False
