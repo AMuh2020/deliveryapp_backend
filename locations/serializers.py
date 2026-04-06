@@ -16,11 +16,13 @@ class AddressSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
-        p = validated_data.pop('location', None)
-        print(p, p['longitude'], p['latitude'])
-        if p:
+        # p = validated_data.pop('location', None)
+        # print(p, p['longitude'], p['latitude'])
+        longitude = validated_data.pop('longitude', None)
+        latitude = validated_data.pop('latitude', None)
+        if longitude and latitude:
             # If location is provided, create a PointField instance
-            validated_data['location'] = Point(float(p['longitude']), float(p['latitude']), srid=4326)
+            validated_data['location'] = Point(float(longitude), float(latitude), srid=4326)
         # TODO: use PostGIS for geolocking, can only create addresses in Ilorin
         # for now we will set location to Ilorin
         print("Creating address with data:", validated_data)

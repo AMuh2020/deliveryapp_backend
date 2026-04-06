@@ -20,9 +20,9 @@ from channels.routing import ProtocolTypeRouter, URLRouter
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'delivery_app.settings')
 
 # django.setup()
-from locations.routing import websocket_urlpatterns
+from realtime.routing import websocket_urlpatterns
 # from channels.auth import AuthMiddlewareStack
-from locations.middleware import TokenAuthMiddlewareStack  # Custom middleware for token authentication
+from realtime.middleware import TokenAuthMiddlewareStack  # Updated to realtime app
 
 application = ProtocolTypeRouter({
     "http": get_asgi_application(),
@@ -31,7 +31,5 @@ application = ProtocolTypeRouter({
             websocket_urlpatterns
         )
     ),
-    # "websocket": URLRouter(
-    #     websocket_urlpatterns
-    # )
 })
+

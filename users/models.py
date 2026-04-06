@@ -73,14 +73,20 @@ class CustomUserManager(BaseUserManager):
         return self._create_user(username, password, user_type, **extra_fields)
 
 class CustomUser(AbstractUser):
-    USER_TYPE_CHOICES = (
-        ('customer', 'Customer'),
-        ('driver', 'Driver'),
-        ('business_staff', 'Business Staff'),
-        ('admin', 'Admin'),
-    )
+    # USER_TYPE_CHOICES = (
+    #     ('customer', 'Customer'),
+    #     ('driver', 'Driver'),
+    #     ('business_staff', 'Business Staff'),
+    #     ('admin', 'Admin'),
+    # )
+    class UserType(models.TextChoices):
+        CUSTOMER = 'customer', 'Customer'
+        DRIVER = 'driver', 'Driver'
+        BUSINESS_STAFF = 'business_staff', 'Business Staff'
+        ADMIN = 'admin', 'Admin'
+
     id = models.UUIDField(primary_key=True, default=uuid6.uuid7, editable=False)
-    user_type = models.CharField(max_length=20, choices=USER_TYPE_CHOICES, default='customer')
+    user_type = models.CharField(max_length=20, choices=UserType.choices, default=UserType.CUSTOMER)
     phone_number = models.CharField(max_length=15, unique=True, null=True, blank=True)
     # profile_picture = models.ImageField(upload_to='profile_pics/', null=True, blank=True)
     fcm_token = models.CharField(max_length=255, null=True, blank=True)  # For push notifications

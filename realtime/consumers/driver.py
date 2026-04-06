@@ -1,6 +1,6 @@
 import json
 from .base import BaseAsyncConsumer
-from ..services import (
+from locations.services import (
     get_driver_profile_service,
     get_driver_state_service,
     update_driver_location_service,
@@ -91,7 +91,7 @@ class DriverConsumer(BaseAsyncConsumer):
             success = await update_driver_location_service(self.user, latitude, longitude)
             if success:
                 # Update local profile ref
-                self.driver_profile.refresh_from_db()
+                # self.driver_profile.refresh_from_db() # sync_to_async this if needed
                 # Broadcast to customer
                 await self._broadcast_location_to_customers(latitude, longitude)
                 print(f"WEBSOCKET DEBUG: Location updated for driver {self.user.username}")

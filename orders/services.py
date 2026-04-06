@@ -2,6 +2,7 @@
 from asgiref.sync import sync_to_async
 from django.db import transaction
 from django.utils import timezone
+from datetime import timedelta
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 
@@ -34,8 +35,8 @@ def assign_order_to_driver_service(order_id):
         order = Order.objects.get(id=order_id)
         print(f'DEBUG: order status is {order.status}')
         
-        if order.status not in [Order.Status.ACCEPTED, Order.Status.PENDING_PAYMENT, Order.Status.PAID]:
-            print(f"Order {order_id} is not in paid/accepted status.")
+        if order.status not in [Order.Status.PAID, Order.Status.PREPARING, Order.Status.READY]:
+            print(f"Order {order_id} is not in paid, preparing, or ready status.")
             return False
 
         rejected_driver_ids = DriverOrderAssignment.objects.filter(order=order).values_list('driver_id', flat=True)
@@ -49,7 +50,7 @@ def assign_order_to_driver_service(order_id):
         print(f"DEBUG: Eligible drivers for order {order_id}: {eligible_drivers}")
         if not eligible_drivers.exists():
             print(f"No eligible drivers found for delivering order {order_id}.")
-            no_driver_found_reset.apply_async((order_id,), countdown=10)
+            no_driver_found_reset.using(run_after=timezone.now() + timedelta(seconds=10)).enqueue(str(order_id))
             return False
 
         selected_driver = eligible_drivers.first()
@@ -103,7 +104,7 @@ def assign_order_to_driver_service(order_id):
         except Exception as e:
             print(f"ERROR: Failed to send WS message to driver {selected_driver}: {e}")
 
-        driver_order_assignment_timer.apply_async((order_id, selected_driver.user.id), countdown=ORDER_DRIVER_ASSIGN_TIMEOUT)
+        driver_order_assignment_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_DRIVER_ASSIGN_TIMEOUT)).enqueue(str(order_id), str(selected_driver.user.id))
         return True
 
     except Order.DoesNotExist:
@@ -130,19 +131,20 @@ def handle_order_status_change(order_id, new_status):
             order.status = new_status
             
             # Timestamp setting and logic transitions
-            if new_status == Order.Status.PENDING_BUSINESS_CONFIRMATION:
-                business_order_acceptance_timer.apply_async((order.pk,), countdown=ORDER_BUSINESS_ACCEPT_TIMEOUT)
+            if new_status == Order.Status.PENDING:
+                business_order_acceptance_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_BUSINESS_ACCEPT_TIMEOUT)).enqueue(str(order.pk))
+            elif new_status == Order.Status.PENDING_PAYMENT:
+                order.accepted_at = timezone.now()
             elif new_status == Order.Status.PAID:
                 order.paid_at = timezone.now()
+                order.save() # Save status before calling assignment service which fetches from DB
                 if not (order.business and order.business.own_riders):
-                    looking_for_driver_timer.apply_async((order.pk,), countdown=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)
+                    looking_for_driver_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)).enqueue(str(order.pk))
                     assign_order_to_driver_service(order.pk)
-            elif new_status == Order.Status.ACCEPTED:
-                order.accepted_at = timezone.now()
-            elif new_status == Order.Status.ASSIGNED:
-                order.assigned_at = timezone.now()
             elif new_status == Order.Status.PREPARING:
                 order.preparing_at = timezone.now()
+                # If we don't have a driver yet and it's own_riders=False, maybe remind system?
+                # Usually handled by the PAID trigger.
             elif new_status == Order.Status.READY:
                 order.ready_at = timezone.now()
                 # WS notification to driver
@@ -182,6 +184,56 @@ def handle_order_status_change(order_id, new_status):
             order.save()
 
             # --- Notifications ---
+            # Prepare standardized payload
+            ws_payload = {
+                'orderId': str(order.pk),
+                'status': str(new_status),
+                'previousStatus': str(old_status) if 'old_status' in locals() else None,
+                'isAssigned': order.is_assigned,
+                'timestamp': timezone.now().isoformat()
+            }
+
+
+            # 1. BroadCast via WebSockets
+            channel_layer = get_channel_layer()
+            
+            # To Customer
+            if order.customer:
+                async_to_sync(channel_layer.group_send)(
+                    f"customer_{order.customer.user.id}",
+                    {"type": "order_update", "payload": ws_payload}
+                )
+            
+            # To Business Staff
+            if order.business:
+                async_to_sync(channel_layer.group_send)(
+                    f"business_{order.business.id}",
+                    {"type": "order_update", "payload": ws_payload}
+                )
+                
+                # Special alert for NEW orders awaiting confirmation
+                if new_status == Order.Status.PENDING:
+                    async_to_sync(channel_layer.group_send)(
+                        f"business_{order.business.id}",
+                        {
+                            "type": "new_order_alert", 
+                            "payload": {
+                                "orderId": str(order.pk),
+                                "customerName": order.customer.user.get_full_name() or order.customer.user.username,
+                                "totalAmount": str(order.total_amount),
+                                "itemsCount": order.items.count()
+                            }
+                        }
+                    )
+            
+            # To Specific Order Group (for anyone tracking this specific order)
+
+            async_to_sync(channel_layer.group_send)(
+                f"order_{order.pk}",
+                {"type": "order_update", "payload": ws_payload}
+            )
+
+            # 2. Push Notifications (FCM) - Background Fallback
             # Notify Customer
             if order.customer and order.customer.user.fcm_token:
                 send_push_message(
@@ -203,6 +255,7 @@ def handle_order_status_change(order_id, new_status):
                     )
             
             return order
+
 
     except Order.DoesNotExist:
         print(f"Order {order_id} not found.")

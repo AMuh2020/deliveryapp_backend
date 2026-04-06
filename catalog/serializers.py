@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Category, Product, RestaurantMenuExt, RetailInventoryExt, Option, OptionChoice
+from businesses.models import Business
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:

@@ -36,7 +36,7 @@ KUDISMS_API_KEY = os.environ.get('KUDISMS_API_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # IF STATIC FILES ARE NOT LOADING in DEV, SET DEBUG TO TRUE
-DEBUG = False
+DEBUG = True
 
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '10.0.2.2',
                  '0.0.0.0', '192.168.169.110', 'www.amalgbewa.com',
@@ -64,7 +64,6 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',  # Token authentication
     'users',  # Custom user app
     'orders',  # Orders app
-    'restaurants',  # Restaurants app
     'locations',  # Locations app
     'transactions',  # Transactions app
     # 'notifications',  # Notifications app
@@ -75,7 +74,11 @@ INSTALLED_APPS = [
     'django.contrib.gis',  # For geographic data
     'channels',  # For WebSocket support
     'corsheaders',  # CORS headers for cross-origin requests
+    'django_rq',  # Django RQ
+    'django_tasks_rq',  # Django RQ Tasks
+    'realtime',  # Realtime WebSocket infrastructure
 ]
+
 # from django.contrib.auth import get_user_model
 # User = get_user_model()
 
@@ -261,14 +264,23 @@ CHANNEL_LAYERS = {
     },
 }
 
-# CELERY Settings
+# RQ Queues configuration
+RQ_QUEUES = {
+    'default': {
+        'HOST': REDIS_HOST,
+        'PORT': 6379,
+        'DB': 0,
+        'DEFAULT_TIMEOUT': 360,
+    },
+}
 
-CELERY_BROKER_URL = f'redis://{REDIS_HOST}:6379/0'
-CELERY_RESULT_BACKEND = f'redis://{REDIS_HOST}:6379/0'
-CELERY_ACCEPT_CONTENT = ['json']
-CELERY_TASK_SERIALIZER = 'json'
-CELERY_RESULT_SERIALIZER = 'json'
-CELERY_TIMEZONE = 'Africa/Lagos'
+# Django 6 Tasks Framework configuration
+TASKS = {
+    "default": {
+        "BACKEND": "django_tasks_rq.RQBackend",
+        "QUEUES": ["default"]
+    }
+}
 
 # PROD Security settings
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

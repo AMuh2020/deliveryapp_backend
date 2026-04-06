@@ -1,6 +1,9 @@
 from users.models import DriverProfile, CustomerProfile
 from orders.models import Order
 from .models import DriverLocation
+from asgiref.sync import sync_to_async
+from django.utils import timezone
+from django.contrib.gis.geos import Point
 
 @sync_to_async
 def get_customer_profile_service(user):
@@ -42,7 +45,7 @@ def get_order_tracking_data_service(order_id):
         
         # Simple ETA placeholder (can be expanded with Google Maps API)
         from datetime import timedelta
-        data["estimatedArrivalTime"] = (timezone.now() + timedelta(minutes=20)).isoformat()
+        data["eta"] = (timezone.now() + timedelta(minutes=20)).isoformat()
         
         return data
     except Order.DoesNotExist:
@@ -192,3 +195,20 @@ def get_order_details_service(order_id):
         }
     except Order.DoesNotExist:
         return None
+
+@sync_to_async
+def get_business_staff_profile_service(user):
+    from users.models import BusinessStaffProfile
+    try:
+        return BusinessStaffProfile.objects.select_related('business').get(user=user)
+    except BusinessStaffProfile.DoesNotExist:
+        return None
+
+@sync_to_async
+def validate_business_staff_service(user, business_id):
+    from users.models import BusinessStaffProfile
+    try:
+        return BusinessStaffProfile.objects.filter(user=user, business_id=business_id).exists()
+    except Exception:
+        return False
+

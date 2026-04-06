@@ -14,8 +14,15 @@ from locations.models import Address
 
 class OrderViewSet(viewsets.ModelViewSet):
     queryset = Order.objects.all()
-    serializer_class = OrderSerializer  # Assuming you have a serializer for creating orders
+    serializer_class = OrderSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return OrderCreateSerializer
+        if self.request.user.user_type == 'business_staff':
+            return OrderDetailSerializer
+        return OrderSerializer
 
     def get_queryset(self):
         user = self.request.user
@@ -48,18 +55,38 @@ class OrderViewSet(viewsets.ModelViewSet):
         return Order.objects.none()
 
     def create(self, request, *args, **kwargs):
-        # print(f"Request data: {request.data}")
-        serializer = OrderCreateSerializer(data=request.data)
+        serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        # print(f"Serializer data: {serializer.data}")
         order = serializer.save(user=request.user)
-        print(f"Order created: {order.id}, Total Amount: {order.total_amount}")
-
-        # Optionally, send a push notification or perform other actions here
-        # send_push_message(order.user, "Your order has been created successfully!")
-        data = OrderSerializer(order).data
-        # print(f"Order data to be returned: {data}")
-        return Response(data, status=status.HTTP_201_CREATED)
+        # Return the created order using the read serializer for a clean response
+        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+    
+    @action(detail=False, methods=['get'], url_path='current-status')
+    def current_status(self, request):
+        """
+        Get the status of a specific order if order_id is provided,
+        otherwise get the latest order for the current user.
+        """
+        order_id = request.query_params.get('order_id')
+        user = request.user
+        
+        # get_queryset() ensures the user only sees orders they are authorized for
+        qs = self.get_queryset()
+        
+        if order_id:
+            try:
+                order = qs.get(pk=order_id)
+            except (Order.DoesNotExist, ValueError):
+                return Response({'error': 'Order not found or access denied'}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            # Latest order based on queryset
+            order = qs.order_by('-created_at').first()
+            
+        if not order:
+            return Response({'message': 'No recent order found'}, status=status.HTTP_204_NO_CONTENT)
+            
+        serializer = self.get_serializer(order)
+        return Response(serializer.data, status=status.HTTP_200_OK)
     
     @action(detail=True, methods=['post'], url_path='cancel')
     def cancel_order(self, request, pk=None):
@@ -76,46 +103,22 @@ class OrderViewSet(viewsets.ModelViewSet):
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
-    # continue order FROM ORDER_CREATED --> PENDING_BUSINESS_CONFIRMATION
+    # continue order FROM PENDING --> PENDING_PAYMENT
     @action(detail=True, methods=['post'], url_path='continue')
     def continue_order(self, request, pk=None):
         try:
             order = self.get_object()
-            if order.status == Order.Status.ORDER_CREATED:
-                handle_order_status_change(order.pk, Order.Status.PENDING_BUSINESS_CONFIRMATION)
-                return Response({'message': 'Order status updated to PENDING_BUSINESS_CONFIRMATION'}, status=status.HTTP_200_OK)
-            return Response({'error': 'Order cannot be continued'}, status=status.HTTP_400_BAD_REQUEST)
+            if order.status == Order.Status.PENDING:
+                handle_order_status_change(order.pk, Order.Status.PENDING_PAYMENT)
+                return Response({'message': 'Order status updated to PENDING_PAYMENT'}, status=status.HTTP_200_OK)
+            return Response({'error': 'Order cannot be continued from current status.'}, status=status.HTTP_400_BAD_REQUEST)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
 
     def list(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        if request.user.user_type == 'business_staff':
-            serializer = OrderDetailSerializer(queryset, many=True, context={'request': request})
-        else:
-            serializer = OrderSerializer(queryset, many=True, context={'request': request})
-        # for order in serializer.data:
-        #     restaurant = Restaurant.objects.filter(id=order['restaurant']).first()
-        #     restaurant_serializer = RestaurantSerializer(restaurant)
-        #     order['restaurant'] = restaurant_serializer.data
-        #     delivery_address = Address.objects.filter(id=order['delivery_address']).first()
-        #     print(f"Delivery address for order {order['id']}: {delivery_address}")
-        #     # TODO: consider using seperate request to get delivery address details
-        #     if delivery_address:
-        #         order['delivery_address'] = {
-        #             'id': delivery_address.id,
-        #             'address_name': delivery_address.address_name,
-        #             'latitude': delivery_address.latitude,
-        #             'longitude': delivery_address.longitude,
-        #             # 'is_default': delivery_address.is_default,
-        #             # 'saved_address': delivery_address.saved_address,
-        #             # 'address_name': delivery_address.address_name,
-        #         }
-        #     else:
-        #         order['delivery_address'] = None
-
-        # print(f"Orders for: {serializer.data}")
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        result = super().list(request, *args, **kwargs)
+        print(f"Result: {result.data}")
+        return result
     
     @action(detail=True, methods=['get'], url_path='items')
     def items(self, request, pk=None):
@@ -129,7 +132,128 @@ class OrderViewSet(viewsets.ModelViewSet):
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Order.DoesNotExist:
             return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
-    
+
+    @action(detail=True, methods=['post'], url_path='simulate-next-step', permission_classes=[IsAdminUser])
+    def simulate_next_step(self, request, pk=None):
+        from .models import DriverOrderAssignment
+        from django.utils import timezone
+        from .services import assign_order_to_driver_service
+        try:
+            order = self.get_object()
+            
+            # Ensure it's marked as a test order
+            if not order.is_test_order:
+                order.is_test_order = True
+                order.save(update_fields=['is_test_order'])
+            
+            current_status = order.status
+            next_status = None
+            message = ""
+            
+            # 1. Progression Logic
+            if current_status == Order.Status.PENDING:
+                next_status = Order.Status.PENDING_PAYMENT
+                message = "Progressed to PENDING_PAYMENT (Awaiting Customer Payment)."
+            
+            elif current_status == Order.Status.PENDING_PAYMENT:
+                order.payment_status = Order.PaymentStatus.PAID
+                order.save(update_fields=['payment_status'])
+                next_status = Order.Status.PAID
+                message = "Payment successful. Order is now PAID. System is seeking driver."
+            
+            elif current_status == Order.Status.PAID:
+                # Driver Assignment is parallel to status now.
+                # Let's simulate a driver assignment if not yet done.
+                if not order.is_assigned:
+                    assignment = DriverOrderAssignment.objects.filter(order=order, status=DriverOrderAssignment.DriverOrderStatus.PENDING).first()
+                    if assignment:
+                        assignment.status = DriverOrderAssignment.DriverOrderStatus.ACCEPTED
+                        assignment.decision_at = timezone.now()
+                        assignment.save() # Triggers signal to set order.is_assigned = True
+                        message = f"Driver {assignment.driver.user.username} accepted assignment while order was PAID."
+                    else:
+                        assign_order_to_driver_service(order.pk)
+                        message = "Triggered driver search."
+                    
+                    order.refresh_from_db()
+                    return Response({'message': message, 'order_id': order.pk, 'new_status': order.status, 'is_assigned': order.is_assigned}, status=status.HTTP_200_OK)
+                else:
+                    next_status = Order.Status.PREPARING
+                    message = "Driver already assigned. Business started preparing order."
+            
+            elif current_status == Order.Status.PREPARING:
+                next_status = Order.Status.READY
+                message = "Order is ready for pickup."
+            
+            elif current_status == Order.Status.READY:
+                next_status = Order.Status.ON_THE_WAY
+                message = "Driver picked up the order."
+            
+            elif current_status == Order.Status.ON_THE_WAY:
+                next_status = Order.Status.DELIVERED
+                message = "Order delivered successfully."
+            
+            else:
+                return Response({'message': f'Order {order.pk} is already {current_status}. No further automated steps.', 'status': current_status}, status=status.HTTP_200_OK)
+
+            if next_status:
+                order = handle_order_status_change(order.pk, next_status)
+            
+            return Response({
+                'message': message,
+                'order_id': order.pk,
+                'new_status': order.status,
+                'payment_status': order.payment_status,
+                'is_test_order': order.is_test_order
+            }, status=status.HTTP_200_OK)
+            
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=True, methods=['post'], url_path='simulate-business-accept', permission_classes=[IsAdminUser])
+    def simulate_business_accept(self, request, pk=None):
+        try:
+            order = self.get_object()
+            if order.status != Order.Status.PENDING:
+                return Response({'error': f'Order is in status {order.status}, not PENDING'}, status=status.HTTP_400_BAD_REQUEST)
+            
+            order = handle_order_status_change(order.pk, Order.Status.PENDING_PAYMENT)
+            return Response({'message': 'Business confirmed order. Now awaiting payment.', 'order_id': order.pk, 'new_status': order.status}, status=status.HTTP_200_OK)
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=True, methods=['post'], url_path='simulate-driver-accept', permission_classes=[IsAdminUser])
+    def simulate_driver_accept(self, request, pk=None):
+        from .models import DriverOrderAssignment
+        from django.utils import timezone
+        try:
+            order = self.get_object()
+            # find pending assignment
+            assignment = DriverOrderAssignment.objects.filter(order=order, status=DriverOrderAssignment.DriverOrderStatus.PENDING).first()
+            if not assignment:
+                return Response({'error': 'No pending driver assignment found for this order'}, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Update assignment - this will trigger the pre_save signal to update the Order (set is_assigned=True)
+            assignment.status = DriverOrderAssignment.DriverOrderStatus.ACCEPTED
+            assignment.decision_at = timezone.now()
+            assignment.save()
+            
+            # Refresh order from DB to get the updates from signal
+            order.refresh_from_db()
+            
+            # Notify about assignment (status doesn't change)
+            handle_order_status_change(order.pk, order.status) 
+            
+            return Response({
+                'message': f'Driver {assignment.driver.user.username} accepted order successfully.',
+                'order_id': order.pk,
+                'status': order.status,
+                'is_assigned': order.is_assigned,
+                'driver': str(order.driver)
+            }, status=status.HTTP_200_OK)
+        except Order.DoesNotExist:
+            return Response({'error': 'Order not found'}, status=status.HTTP_404_NOT_FOUND)
+
 
 # custom endpoint to get orders for a specific business
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
@@ -161,8 +285,7 @@ def order_detail(request, pk=None, order_pk=None):
         new_status = request.data.get('status')
         if new_status and new_status != order.status:
             order = handle_order_status_change(order.pk, new_status)
-            if order.status == Order.Status.ACCEPTED:
-                order = handle_order_status_change(order.pk, Order.Status.PENDING_PAYMENT)
+            # No longer need manual jump from ACCEPTED to PENDING_PAYMENT as it's part of the flow now
             serializer = OrderDetailSerializer(order, context={'request': request})
         else:
             serializer.save()

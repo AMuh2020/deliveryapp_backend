@@ -20,33 +20,14 @@ def get_tasks():
 
 
 class Order(models.Model):
-    # STATUS_CHOICES = (
-    #     ('pending', 'Pending'),
-    #     ('paid', 'Payment Confirmed'), # Customer paid
-    #     ('accepted', 'Restaurant Accepted'),
-    #     # ('pending_assignment', 'Pending Assignment'),
-    #     ('assigned', 'Assigned to Driver'),
-    #     # ('awaiting_payment', 'Awaiting Payment'), # Both driver and restaurant have accepted
-    #     ('preparing', 'Preparing'),
-    #     ('ready', 'Ready for Pickup'),
-    #     ('on_the_way', 'On the Way'),
-    #     ('delivered', 'Delivered'),
-    #     ('cancelled', 'Cancelled'),
-    #     ('failed', 'Failed'),
-    # )
     class Status(models.TextChoices):
-        ORDER_CREATED = 'ORDER_CREATED', 'Order Created'
-        PENDING_BUSINESS_CONFIRMATION = 'PENDING_BUSINESS_CONFIRMATION', 'Pending Business Confirmation'
-        ACCEPTED = 'ACCEPTED', 'Accepted by Business'
+        PENDING = 'PENDING', 'Pending'
         PENDING_PAYMENT = 'PENDING_PAYMENT', 'Pending Payment'
         PAID = 'PAID', 'Paid'
-        ASSIGNED = 'ASSIGNED', 'Driver Assigned'
         PREPARING = 'PREPARING', 'Preparing'
         READY = 'READY', 'Ready for Pickup'
-        # PICKED_UP = 'PICKED_UP', 'Picked Up'
         ON_THE_WAY = 'ON_THE_WAY', 'On the Way'
         DELIVERED = 'DELIVERED', 'Delivered'
-        # PAYMENT_FAILED = 'PAYMENT_FAILED', 'Payment Failed'
         CANCELLED_BY_CUSTOMER = 'CANCELLED_BY_CUSTOMER', 'Cancelled by Customer'
         CANCELLED_BY_BUSINESS = 'CANCELLED_BY_BUSINESS', 'Cancelled by Business'
         CANCELLED_BY_DRIVER = 'CANCELLED_BY_DRIVER', 'Cancelled by Driver'
@@ -76,7 +57,8 @@ class Order(models.Model):
     psp_fee = models.DecimalField(max_digits=6, decimal_places=2, default=0.00)  # Payment Service Provider fee
     subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # cost of the food/items
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # order total (subtotal) + all fees
-    status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING_PAYMENT)
+    status = models.CharField(max_length=50, choices=Status.choices, default=Status.PENDING)
+    is_assigned = models.BooleanField(default=False)
     payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
@@ -126,10 +108,11 @@ class Order(models.Model):
         return f"Order {self.pk} - ({self.status})"
 
     def get_distance(self):
-        if self.delivery_address and self.business:
-            print(f"DEBUG: Calculating distance for order {self.pk} from {self.delivery_address} to {self.business.address}")
-            print(f"DEBUG: Delivery address location: {self.delivery_address.location}, Business address location: {self.business.address.location}")
-            return self.delivery_address.location.distance(self.business.address.location)
+        if self.delivery_address and self.business and self.delivery_address.location and self.business.address.location:
+            # Roughly convert degrees (SRID 4326) to kilometers for Nigeria
+            # 1 degree is approx 111 km
+            degrees = self.delivery_address.location.distance(self.business.address.location)
+            return degrees * 111
         return 0
 
 
@@ -180,7 +163,15 @@ def assign_order_to_driver(sender, instance, **kwargs):
         old_instance = sender.objects.select_related('order').get(pk=instance.pk)
         # check if the change was status change
         if instance.status != old_instance.status:
-            if instance.status == DriverOrderAssignment.DriverOrderStatus.REJECTED:
+            if instance.status == DriverOrderAssignment.DriverOrderStatus.ACCEPTED:
+                # set driver for the order
+                instance.order.driver = instance.driver
+                instance.order.is_assigned = True
+                instance.order.assigned_at = timezone.now()
+                instance.order.save()
+                print(f"DEBUG: Order {instance.order.id} accepted by driver {instance.driver.user.username}")
+                
+            elif instance.status == DriverOrderAssignment.DriverOrderStatus.REJECTED:
                 # if driver rejects check timer hasn't elapsed
                 if old_instance.order.accepted_at + timezone.timedelta(seconds=300) > timezone.now():
                     # if timer hasn't elapsed

@@ -1,1 +1,9 @@
 ../venvd/Scripts/Activate.ps1
+
+python manage.py rqworker --job-class django_tasks_rq.Job default
+
+python manage.py runserver
+
+python manage.py rqworker --job-class django_tasks_rq.Job default --with-scheduler
+
+daphne -b 0.0.0.0 -p 8000 delivery_app.asgi:application

@@ -63,13 +63,14 @@ The server responds with standard acknowledgments or specific data updates:
 ---
 
 ## 👤 Customer WebSocket API
-**Endpoint**: `ws/customer/<order_id>/`
+**Endpoint**: `ws/customer/`
 **Auth**: Header `Authorization: Token <key>`
 
 ### **1. Incoming Messages (Client → Server)**
 
 | Message Type | Payload Fields | Description |
 |--------------|----------------|-------------|
+| `SUBSCRIBE_ORDER` | `orderId` | Switches focus to a specific order. Triggers `LIVE_DRIVER_STATUS`. |
 | `REQUEST_ORDER_STATUS` | None | Explicitly requests current status of the tracked order. |
 | `REQUEST_DRIVER_LOCATION` | None | Explicitly requests the last known driver location. |
 
@@ -77,7 +78,23 @@ The server responds with standard acknowledgments or specific data updates:
 
 | Message Type | Payload Details | Trigger |
 |--------------|-----------------|---------|
-| `LIVE_DRIVER_STATUS` | `status`, `currentLocation`, `eta` | Sent immediately upon connection to initialize tracking. |
+| `ORDER_STATUS_UPDATE` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any status or assignment change. |
+| `LIVE_DRIVER_STATUS` | `status`, `currentLocation`, `eta` | Sent immediately upon connection/subscription. |
 | `LIVE_DRIVER_LOCATION_UPDATE` | `driverId`, `latitude`, `longitude`, `timestamp` | Real-time broadcast whenever the driver moves. |
-| `ORDER_STATUS_RESPONSE` | Current order status and driver info. | Response to `REQUEST_ORDER_STATUS`. |
-| `DRIVER_LOCATION_RESPONSE` | Last known lat/lng and timestamp. | Response to `REQUEST_DRIVER_LOCATION`. |
+
+---
+
+## 🏢 Business Staff WebSocket API
+**Endpoint**: `ws/business/<business_id>/`
+**Auth**: Header `Authorization: Token <key>`
+
+### **1. Incoming Messages (Client → Server)**
+*Currently strictly for receiving notifications. Handlers for manual status overrides can be added here.*
+
+### **2. Outgoing Messages (Server → Client)**
+
+| Message Type | Payload Details | Trigger |
+|--------------|-----------------|---------|
+| `NEW_ORDER_ALERT` | `orderId`, `customerName`, `totalAmount`, `itemsCount` | Sent the moment a new order is created (Status: `PENDING`). |
+| `ORDER_STATUS_UPDATE` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any status or assignment change. |
+

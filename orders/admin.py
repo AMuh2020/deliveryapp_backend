@@ -9,7 +9,7 @@ from .models import Order, OrderItem, OrderItemOption, OrderItemChoices, DriverO
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
-    fields = ('product_name', 'quantity', 'unit_price', 'total_price', 'special_instructions')
+    fields = ('product', 'product_name', 'quantity', 'unit_price', 'total_price', 'special_instructions')
     readonly_fields = ('total_price',)
     
     def total_price(self, obj):
@@ -32,6 +32,12 @@ class DriverOrderAssignmentInline(admin.TabularInline):
     readonly_fields = ('assigned_at', 'decision_at')
 
 
+class OrderItemChoicesInline(admin.TabularInline):
+    model = OrderItemChoices
+    extra = 0
+    fields = ('choice_name', 'choice_price_impact')
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
@@ -41,7 +47,7 @@ class OrderAdmin(admin.ModelAdmin):
     )
     list_filter = (
         'status', 'payment_status', 'payment_method', 'order_date', 
-        'business', 'driver_cash_on_delivery', 'is_test_order'
+        'business', 'driver_cash_on_delivery', 'own_riders', 'is_test_order'
     )
     search_fields = (
         'pk', 'customer__user__first_name', 'customer__user__last_name',
@@ -57,7 +63,7 @@ class OrderAdmin(admin.ModelAdmin):
         ('Order Information', {
             'fields': (
                 'customer', 'business', 'driver', 'delivery_address',
-                'status', 'payment_status', 'payment_method'
+                'status', 'status_badge', 'payment_status', 'payment_status_badge', 'payment_method', 'own_riders'
             )
         }),
         ('Financial Details', {
@@ -78,7 +84,7 @@ class OrderAdmin(admin.ModelAdmin):
             'fields': (
                 'order_date', 'paid_at', 'accepted_at', 'assigned_at',
                 'preparing_at', 'ready_at', 'picked_up_at', 'delivered_at',
-                'cancelled_at', 'cancelled_reason'
+                'failed_at', 'cancelled_at', 'cancelled_reason'
             ),
             'classes': ('collapse',)
         }),
@@ -90,8 +96,8 @@ class OrderAdmin(admin.ModelAdmin):
     
     readonly_fields = (
         'created_at', 'updated_at', 'paid_at', 'accepted_at', 'assigned_at',
-        'preparing_at', 'ready_at', 'picked_up_at', 'delivered_at', 'cancelled_at',
-        'financial_breakdown'
+        'preparing_at', 'ready_at', 'picked_up_at', 'delivered_at', 'failed_at', 'cancelled_at',
+        'financial_breakdown', 'status_badge', 'payment_status_badge'
     )
     
     inlines = [OrderItemInline, DriverOrderAssignmentInline]
@@ -140,34 +146,40 @@ class OrderAdmin(admin.ModelAdmin):
     driver_name.short_description = 'Driver'
     driver_name.admin_order_field = 'driver__user__first_name'
     
-    # def status_badge(self, obj):
-    #     """Display status with color coding"""
-    #     colors = {
-    #         Order.Status.ORDER_CREATED: '#6c757d',  # gray
-    #         Order.Status.PENDING_RESTAURANT_CONFIRMATION: '#ffc107',  # yellow
-    #         Order.Status.ACCEPTED: '#28a745',  # green
-    #         Order.Status.PENDING_PAYMENT: '#fd7e14',  # orange
-    #         Order.Status.PAID: '#20c997',  # teal
-    #         Order.Status.ASSIGNED: '#17a2b8',  # info blue
-    #         Order.Status.PREPARING: '#007bff',  # primary blue
-    #         Order.Status.READY: '#6f42c1',  # purple
-    #         Order.Status.ON_THE_WAY: '#e83e8c',  # pink
-    #         Order.Status.DELIVERED: '#28a745',  # success green
-    #         Order.Status.CANCELLED_BY_CUSTOMER: '#dc3545',  # danger red
-    #         Order.Status.CANCELLED_BY_RESTAURANT: '#dc3545',
-    #         Order.Status.CANCELLED_BY_DRIVER: '#dc3545',
-    #         Order.Status.CANCELLED_BY_SYSTEM: '#dc3545',
-    #     }
-    #     color = colors.get(obj.status, '#6c757d')
-    #     return format_html(
-    #         '<span style="background-color: {}; color: white; padding: 2px 6px; border-radius: 3px; font-size: 11px;">{}</span>',
-    #         color, obj.get_status_display()
-    #     )
-    # status_badge.short_description = 'Status'
-    # status_badge.admin_order_field = 'status'
+    def status_badge(self, obj):
+        """Display status with color coding"""
+        if not obj or not obj.pk:
+            return "N/A"
+            
+        colors = {
+            Order.Status.ORDER_CREATED: '#6c757d',  # gray
+            Order.Status.PENDING_BUSINESS_CONFIRMATION: '#ffc107',  # yellow
+            Order.Status.ACCEPTED: '#28a745',  # green
+            Order.Status.PENDING_PAYMENT: '#fd7e14',  # orange
+            Order.Status.PAID: '#20c997',  # teal
+            Order.Status.ASSIGNED: '#17a2b8',  # info blue
+            Order.Status.PREPARING: '#007bff',  # primary blue
+            Order.Status.READY: '#6f42c1',  # purple
+            Order.Status.ON_THE_WAY: '#e83e8c',  # pink
+            Order.Status.DELIVERED: '#28a745',  # success green
+            Order.Status.CANCELLED_BY_CUSTOMER: '#dc3545',  # danger red
+            Order.Status.CANCELLED_BY_BUSINESS: '#dc3545',
+            Order.Status.CANCELLED_BY_DRIVER: '#dc3545',
+            Order.Status.CANCELLED_BY_SYSTEM: '#dc3545',
+        }
+        color = colors.get(obj.status, '#6c757d')
+        return format_html(
+            '<span style="background-color: {}; color: white; padding: 2px 6px; border-radius: 3px; font-size: 11px;">{}</span>',
+            color, obj.get_status_display()
+        )
+    status_badge.short_description = 'Status'
+    status_badge.admin_order_field = 'status'
     
     def payment_status_badge(self, obj):
         """Display payment status with color coding"""
+        if not obj or not obj.pk:
+            return "N/A"
+            
         colors = {
             Order.PaymentStatus.PENDING: '#ffc107',  # yellow
             Order.PaymentStatus.PAID: '#28a745',     # green
@@ -214,25 +226,36 @@ class OrderAdmin(admin.ModelAdmin):
     
     def financial_breakdown(self, obj):
         """Display detailed financial breakdown"""
+        if not obj or not obj.pk:
+            return "Financial data available after saving."
+            
         items_total = sum(item.quantity * item.unit_price for item in obj.items.all())
         
-        breakdown = f"""
-        <div class="financial-summary">
-            <strong>Financial Breakdown:</strong><br>
-            Items Subtotal: ₦{items_total:.2f}<br>
-            Delivery Fee: ₦{obj.delivery_fee:.2f}<br>
-            Service Fee: ₦{obj.service_fee:.2f}<br>
-            PSP Fee: ₦{obj.psp_fee:.2f}<br>
-            Discount: -₦{obj.discount_amount:.2f}<br>
-            <hr style="margin: 8px 0;">
-            <strong>Total: ₦{obj.total_amount:.2f}</strong><br>
-            <br>
-            Digital Payment: ₦{obj.digital_payment_amount:.2f}<br>
-            Cash Payment: ₦{obj.cash_payment_amount:.2f}<br>
-            Driver COD: {'Yes' if obj.driver_cash_on_delivery else 'No'}
-        </div>
-        """
-        return format_html(breakdown)
+        return format_html(
+            '<div class="financial-summary">'
+            '<strong>Financial Breakdown:</strong><br>'
+            'Items Subtotal: ₦{:.2f}<br>'
+            'Delivery Fee: ₦{:.2f}<br>'
+            'Service Fee: ₦{:.2f}<br>'
+            'PSP Fee: ₦{:.2f}<br>'
+            'Discount: -₦{:.2f}<br>'
+            '<hr style="margin: 8px 0;">'
+            '<strong>Total: ₦{:.2f}</strong><br>'
+            '<br>'
+            'Digital Payment: ₦{:.2f}<br>'
+            'Cash Payment: ₦{:.2f}<br>'
+            'Driver COD: {}'
+            '</div>',
+            items_total,
+            obj.delivery_fee,
+            obj.service_fee,
+            obj.psp_fee,
+            obj.discount_amount,
+            obj.total_amount,
+            obj.digital_payment_amount,
+            obj.cash_payment_amount,
+            'Yes' if obj.driver_cash_on_delivery else 'No'
+        )
     financial_breakdown.short_description = 'Financial Summary'
     
     def mark_as_delivered(self, request, queryset):
@@ -295,7 +318,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 @admin.register(OrderItem)
 class OrderItemAdmin(admin.ModelAdmin):
-    list_display = ('order_link', 'product_name', 'quantity', 'unit_price', 'total_price')
+    list_display = ('order_link', 'product', 'product_name', 'quantity', 'unit_price', 'total_price')
     list_filter = ('order__status',)
     search_fields = ('product_name', 'order__pk', 'product__name')
     inlines = [OrderItemOptionInline]
@@ -312,14 +335,15 @@ class OrderItemAdmin(admin.ModelAdmin):
 
 @admin.register(OrderItemOption)
 class OrderItemOptionAdmin(admin.ModelAdmin):
-    list_display = ('order_item', 'option_name', 'price_impact')
+    list_display = ('order_item', 'option', 'option_name', 'price_impact')
     list_filter = ('option_name',)
     search_fields = ('option_name', 'order_item__order__pk')
+    inlines = [OrderItemChoicesInline]
 
 
 @admin.register(OrderItemChoices)
 class OrderItemChoicesAdmin(admin.ModelAdmin):
-    list_display = ('option', 'choice_name', 'choice_price_impact')
+    list_display = ('option', 'choice', 'choice_name', 'choice_price_impact')
     search_fields = ('choice_name', 'option__order_item__order__pk')
 
 

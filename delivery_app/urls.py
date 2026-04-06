@@ -26,7 +26,7 @@ urlpatterns = [
     path('api/users/', include('users.urls')),  # User-related endpoints
     path('api/businesses/', include('businesses.urls')),  # Business-related endpoints
     path('api/catalog/', include('catalog.urls')),  # Catalog-related endpoints
-    path('api/', include('restaurants.urls')),  # Legacy Restaurant-related endpoints
+    # path('api/', include('restaurants.urls')),  # Legacy Restaurant-related endpoints
     path('api/', include('orders.urls')),  # Order-related endpoints
     # path('api/', include('locations.urls')),  # Location-related endpoints
     path('api/', include('transactions.urls')),  # Transaction-related endpoints

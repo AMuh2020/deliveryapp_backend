@@ -37,6 +37,7 @@ class Business(models.Model):
     rating = models.DecimalField(max_digits=3, decimal_places=2, default=0.00)
     review_count = models.IntegerField(default=0)
     is_test_business = models.BooleanField(default=False)
+    own_riders = models.BooleanField(default=False, help_text="Business has its own delivery fleet")
     
     # payout details
     account_number = models.CharField(max_length=20, null=True, blank=True)
