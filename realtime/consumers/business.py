@@ -57,6 +57,12 @@ class BusinessConsumer(BaseAsyncConsumer):
         """
         await self.send_json("ORDER_STATUS_UPDATE", event['payload'])
 
+    async def driver_accepted_order(self, event):
+        """
+        Handler for driver assignment broadcast.
+        """
+        await self.send_json("DRIVER_ACCEPTED_ORDER", event['payload'])
+
     async def new_order_alert(self, event):
         """
         Notify staff of a new incoming order.

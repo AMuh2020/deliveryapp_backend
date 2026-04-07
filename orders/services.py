@@ -230,6 +230,32 @@ def handle_order_status_change(order_id, new_status):
                 {"type": "order_update", "payload": ws_payload}
             )
 
+            # 1b. Specific notification for Driver Assignment
+            if old_status == new_status and order.is_assigned and order.driver:
+                assignment_payload = {
+                    'orderId': str(order.pk),
+                    'driver': {
+                        'name': order.driver.user.get_full_name() or order.driver.user.username,
+                        'phoneNumber': order.driver.user.phone_number,
+                        'status': order.driver.driver_status
+                    },
+                    'timestamp': timezone.now().isoformat()
+                }
+                
+                # To Customer
+                if order.customer:
+                    async_to_sync(channel_layer.group_send)(
+                        f"customer_{order.customer.user.id}",
+                        {"type": "DRIVER_ACCEPTED_ORDER", "payload": assignment_payload}
+                    )
+                
+                # To Business Staff
+                if order.business:
+                    async_to_sync(channel_layer.group_send)(
+                        f"business_{order.business.id}",
+                        {"type": "DRIVER_ACCEPTED_ORDER", "payload": assignment_payload}
+                    )
+
             # 2. Push Notifications (FCM) - Background Fallback
             # Notify Customer
             if order.customer and order.customer.user.fcm_token:

@@ -78,7 +78,8 @@ The server responds with standard acknowledgments or specific data updates:
 
 | Message Type | Payload Details | Trigger |
 |--------------|-----------------|---------|
-| `ORDER_STATUS_UPDATE` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any status or assignment change. |
+| `order_update` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any order status change. |
+| `DRIVER_ACCEPTED_ORDER` | `orderId`, `driver: {name, phoneNumber, status}`, `timestamp` | Sent when a driver accepts the order. |
 | `LIVE_DRIVER_STATUS` | `status`, `currentLocation`, `eta` | Sent immediately upon connection/subscription. |
 | `LIVE_DRIVER_LOCATION_UPDATE` | `driverId`, `latitude`, `longitude`, `timestamp` | Real-time broadcast whenever the driver moves. |
 
@@ -96,5 +97,6 @@ The server responds with standard acknowledgments or specific data updates:
 | Message Type | Payload Details | Trigger |
 |--------------|-----------------|---------|
 | `NEW_ORDER_ALERT` | `orderId`, `customerName`, `totalAmount`, `itemsCount` | Sent the moment a new order is created (Status: `PENDING`). |
-| `ORDER_STATUS_UPDATE` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any status or assignment change. |
+| `order_update` | `orderId`, `status`, `previousStatus`, `isAssigned`, `timestamp` | Real-time update for any order status change. |
+| `DRIVER_ACCEPTED_ORDER` | `orderId`, `driver: {name, phoneNumber, status}`, `timestamp` | Sent when a driver accepts the order. |
 

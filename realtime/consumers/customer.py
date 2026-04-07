@@ -120,6 +120,13 @@ class CustomerConsumer(BaseAsyncConsumer):
         """
         await self.send_json("ORDER_STATUS_UPDATE", event['payload'])
 
+    async def driver_accepted_order(self, event):
+        """
+        Handler for driver assignment broadcast.
+        Called when a driver accepts an assignment for this order.
+        """
+        await self.send_json("DRIVER_ACCEPTED_ORDER", event['payload'])
+
     async def live_driver_location_update(self, event):
 
         """
