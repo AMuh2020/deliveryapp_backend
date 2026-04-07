@@ -246,14 +246,14 @@ def handle_order_status_change(order_id, new_status):
                 if order.customer:
                     async_to_sync(channel_layer.group_send)(
                         f"customer_{order.customer.user.id}",
-                        {"type": "DRIVER_ACCEPTED_ORDER", "payload": assignment_payload}
+                        {"type": "driver_accepted_order", "payload": assignment_payload}
                     )
                 
                 # To Business Staff
                 if order.business:
                     async_to_sync(channel_layer.group_send)(
                         f"business_{order.business.id}",
-                        {"type": "DRIVER_ACCEPTED_ORDER", "payload": assignment_payload}
+                        {"type": "driver_accepted_order", "payload": assignment_payload}
                     )
 
             # 2. Push Notifications (FCM) - Background Fallback
