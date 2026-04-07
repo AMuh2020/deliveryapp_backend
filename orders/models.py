@@ -59,7 +59,7 @@ class Order(models.Model):
     subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # cost of the food/items
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00) # order total (subtotal) + all fees
     status = models.CharField(max_length=50, choices=Status.choices, default=Status.ORDER_CREATED)
-    is_assigned = models.BooleanField(default=False)
+    is_assigned = models.BooleanField(default=False) # True if order has been assigned to a driver
     payment_status = models.CharField(max_length=20, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES,null=True, blank=True)
     special_instructions = models.TextField(blank=True, null=True)
