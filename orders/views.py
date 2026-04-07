@@ -230,6 +230,8 @@ def simulate_next_step(request, pk=None):
                     assign_order_to_driver_service(order.pk)
                     message = "Triggered driver search."
                 
+                order.status = Order.Status.PREPARING
+                order.save(update_fields=['status'])
                 order.refresh_from_db()
                 # Trigger WS broadcast for assignment update
                 handle_order_status_change(order.pk, order.status)

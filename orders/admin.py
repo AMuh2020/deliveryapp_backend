@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.db.models import Sum
 from .models import Order, OrderItem, OrderItemOption, OrderItemChoices, DriverOrderAssignment
-
+from .services import handle_order_status_change
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
@@ -259,7 +259,7 @@ class OrderAdmin(admin.ModelAdmin):
     def mark_as_delivered(self, request, queryset):
         """Bulk action to mark orders as delivered"""
         count = 0
-        from .services import handle_order_status_change
+        
         for order in queryset.filter(status=Order.Status.ON_THE_WAY):
             handle_order_status_change(order.id, Order.Status.DELIVERED)
             count += 1
@@ -269,7 +269,6 @@ class OrderAdmin(admin.ModelAdmin):
     def mark_as_cancelled(self, request, queryset):
         """Bulk action to cancel orders"""
         count = 0
-        from .services import handle_order_status_change
         target_orders = queryset.exclude(status__in=[
             Order.Status.DELIVERED, 
             Order.Status.CANCELLED_BY_CUSTOMER,
@@ -286,7 +285,6 @@ class OrderAdmin(admin.ModelAdmin):
     def send_to_preparing(self, request, queryset):
         """Bulk action to move paid orders to preparing"""
         count = 0
-        from .services import handle_order_status_change
         for order in queryset.filter(status=Order.Status.PAID):
             handle_order_status_change(order.id, Order.Status.PREPARING)
             count += 1

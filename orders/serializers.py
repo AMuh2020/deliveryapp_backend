@@ -8,6 +8,7 @@ from catalog.serializers import ProductSerializer, OptionChoiceSerializer
 from .utils import generate_delivery_confirm_code
 from django.utils import timezone
 from django.db import transaction
+from .services import handle_order_status_change
 
 # --- 1. Deepest Level: OptionChoice Detail ---
 # This serializer gives details of the specific choice made (e.g., "Thin Crust")
@@ -255,7 +256,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             order.save()
 
             # Trigger initial status side effects (timers, notifications)
-            from .services import handle_order_status_change
+            
             handle_order_status_change(order.pk, order.status)
 
         return order

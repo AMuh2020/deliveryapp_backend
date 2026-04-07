@@ -13,6 +13,7 @@ from .serializers import TransactionSerializer
 from users.models import CustomerProfile
 from django.contrib.contenttypes.models import ContentType
 import uuid6
+from orders.services import handle_order_status_change
     
 class TransactionViewSet(viewsets.GenericViewSet):
     """
@@ -157,7 +158,7 @@ def _process_successful_payment(reference, paystack_data):
         order.payment_method = paystack_data['channel']
         order.save(update_fields=['status', 'payment_status', 'payment_method'])
         print(f"Order {order.id} status updated to 'PAID'.")
-        
+        handle_order_status_change(order, Order.Status.PAID)
         return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)
         
     except Transaction.DoesNotExist:
