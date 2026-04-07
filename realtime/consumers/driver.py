@@ -66,7 +66,7 @@ class DriverConsumer(BaseAsyncConsumer):
     async def _handle_initial_connection(self):
         """Phase 1: Check driver's last known state and restore or set to available."""
         state = await get_driver_state_service(self.user)
-        
+        print("WEBSOCKET DEBUG: Driver state:", state)
         if state['status'] == DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
             order_details = await get_order_details_service(state['orderId'])
             print("WEBSOCKET DEBUG: Restoring driver status to ON_ORDER_ASSIGNMENT")

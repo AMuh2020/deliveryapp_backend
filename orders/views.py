@@ -122,7 +122,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         result = super().list(request, *args, **kwargs)
-        print(f"Result: {result.data}")
+        # print(f"Result: {result.data}")
         return result
     
     @action(detail=True, methods=['get'], url_path='items')
@@ -231,8 +231,8 @@ def simulate_next_step(request, pk=None):
                     message = "Triggered driver search."
                 
                 order.status = Order.Status.PREPARING
-                order.save(update_fields=['status'])
-                order.refresh_from_db()
+                # order.save(update_fields=['status'])
+                # order.refresh_from_db()
                 # Trigger WS broadcast for assignment update
                 handle_order_status_change(order.pk, order.status)
                 return Response({'message': message, 'order_id': order.pk, 'new_status': order.status, 'is_assigned': order.is_assigned}, status=status.HTTP_200_OK)

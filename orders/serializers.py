@@ -59,7 +59,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'digital_payment_amount', 'cash_payment_amount', 'discount_amount',
             'special_instructions', 'delivery_confirm_code',
             'estimated_delivery_time', 'actual_delivery_time',
-            'created_at', 'updated_at',
+            'created_at', 'updated_at', 'accepted_at',
             'paid_at', 'preparing_at', 'ready_at', 'delivered_at', 'cancelled_at'
         ]
         read_only_fields = ['id', 'status', 'total_amount', 'subtotal_amount', 'delivery_fee']

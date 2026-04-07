@@ -153,12 +153,12 @@ def _process_successful_payment(reference, paystack_data):
         # print(f"Paystack data: {paystack_data}")
         # Update order with fresh data from database
         order = Order.objects.get(id=transaction.order.id)
-        order.status = Order.Status.PAID
         order.payment_status = Order.PaymentStatus.PAID
         order.payment_method = paystack_data['channel']
-        order.save(update_fields=['status', 'payment_status', 'payment_method'])
+        order.save(update_fields=['payment_status', 'payment_method'])
         print(f"Order {order.id} status updated to 'PAID'.")
-        handle_order_status_change(order, Order.Status.PAID)
+        # Update order status
+        handle_order_status_change(order.id, Order.Status.PAID)
         return Response({'message': 'Transaction successful'}, status=status.HTTP_200_OK)
         
     except Transaction.DoesNotExist:

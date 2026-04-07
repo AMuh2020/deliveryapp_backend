@@ -127,18 +127,19 @@ def handle_order_status_change(order_id, new_status):
             
             if old_status != new_status:
                 order.status = new_status
-                
+                print(f"Order {order_id} status changed from {old_status} to {new_status}")
                 # Timestamp setting and logic transitions
                 if new_status == Order.Status.PENDING:
                     business_order_acceptance_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_BUSINESS_ACCEPT_TIMEOUT)).enqueue(str(order.pk))
                 elif new_status == Order.Status.PENDING_PAYMENT:
                     order.accepted_at = timezone.now()
                 elif new_status == Order.Status.PAID:
+                    print("Order has been paid for, assigning driver")
                     order.paid_at = timezone.now()
                     order.save() # Save status before calling assignment service which fetches from DB
-                    if not (order.business and order.business.own_riders):
-                        looking_for_driver_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)).enqueue(str(order.pk))
-                        assign_order_to_driver_service(order.pk)
+                    # if not (order.business and order.business.own_riders):
+                    looking_for_driver_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)).enqueue(str(order.pk))
+                    assign_order_to_driver_service(order.pk)
                 elif new_status == Order.Status.PREPARING:
                     order.preparing_at = timezone.now()
                 elif new_status == Order.Status.READY:
@@ -167,7 +168,7 @@ def handle_order_status_change(order_id, new_status):
                     order.delivered_at = timezone.now()
                     # Payment logic
                     if order.driver:
-                        if order.driver_cash_on_delivery:
+                        if not order.driver_cash_on_delivery:
                             pay_driver(order, order.driver, order.delivery_fee)
                     if order.business:
                         pay_business(order, order.business, order.subtotal_amount)

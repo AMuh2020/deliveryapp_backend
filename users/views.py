@@ -55,7 +55,7 @@ class SignInView(generics.GenericAPIView):
                 return Response({'message': 'Invalid data provided', 'errors': serializer.errors}, 
                               status=status.HTTP_400_BAD_REQUEST)
                 
-            print(f"[AUTH DEBUG] SignInView - Validated data: {serializer.validated_data}")
+            # print(f"[AUTH DEBUG] SignInView - Validated data: {serializer.validated_data}")
             token = serializer.validated_data.get('token')
             user = None
             
@@ -192,7 +192,7 @@ class SignInView(generics.GenericAPIView):
                         return Response({'message': f'Error retrieving staff profile: {str(e)}'}, 
                                       status=status.HTTP_500_INTERNAL_SERVER_ERROR)
                 
-                print(f"[AUTH DEBUG] SignInView - Final response data: {data}")
+                # print(f"[AUTH DEBUG] SignInView - Final response data: {data}")
                 return Response(data, status=status.HTTP_200_OK)
             except Exception as e:
                 print(f"[AUTH ERROR] SignInView - Unexpected error in profile processing: {str(e)}")
