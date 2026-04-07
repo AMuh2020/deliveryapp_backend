@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.utils.html import format_html
+from django.utils.html import format_html, mark_safe
 from django.urls import reverse
 from django.utils import timezone
 from django.db.models import Sum
@@ -41,7 +41,7 @@ class OrderItemChoicesInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     list_display = (
-        'order_id_link', 'customer_name', 'business_name', 'driver_name','status',
+        'order_id_link', 'customer_name', 'business_name', 'driver_name', 'is_assigned', 'status', 'status_badge',
         'payment_status_badge', 'total_amount_display', 
         'order_date_short', 'delivery_time_estimate'
     )
@@ -62,7 +62,7 @@ class OrderAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Order Information', {
             'fields': (
-                'customer', 'business', 'driver', 'delivery_address',
+                'customer', 'business', 'driver', 'is_assigned', 'delivery_address',
                 'status', 'status_badge', 'payment_status', 'payment_status_badge', 'payment_method', 'own_riders'
             )
         }),
@@ -140,8 +140,8 @@ class OrderAdmin(admin.ModelAdmin):
             user = obj.driver.user
             name = user.get_full_name() or user.username
             return name
-        elif obj.status in [Order.Status.PAID, Order.Status.ACCEPTED]:
-            return format_html('<span style="color: orange;">Looking for driver...</span>')
+        elif obj.status == Order.Status.PAID and not obj.is_assigned:
+            return mark_safe('<span style="color: orange;">Looking for driver...</span>')
         return "Not assigned"
     driver_name.short_description = 'Driver'
     driver_name.admin_order_field = 'driver__user__first_name'
@@ -152,16 +152,14 @@ class OrderAdmin(admin.ModelAdmin):
             return "N/A"
             
         colors = {
-            Order.Status.ORDER_CREATED: '#6c757d',  # gray
-            Order.Status.PENDING_BUSINESS_CONFIRMATION: '#ffc107',  # yellow
-            Order.Status.ACCEPTED: '#28a745',  # green
+            Order.Status.ORDER_CREATED: '#6c757d',    # gray
+            Order.Status.PENDING: '#ffc107',          # yellow
             Order.Status.PENDING_PAYMENT: '#fd7e14',  # orange
-            Order.Status.PAID: '#20c997',  # teal
-            Order.Status.ASSIGNED: '#17a2b8',  # info blue
-            Order.Status.PREPARING: '#007bff',  # primary blue
-            Order.Status.READY: '#6f42c1',  # purple
-            Order.Status.ON_THE_WAY: '#e83e8c',  # pink
-            Order.Status.DELIVERED: '#28a745',  # success green
+            Order.Status.PAID: '#20c997',             # teal
+            Order.Status.PREPARING: '#007bff',        # primary blue
+            Order.Status.READY: '#6f42c1',            # purple
+            Order.Status.ON_THE_WAY: '#e83e8c',       # pink
+            Order.Status.DELIVERED: '#28a745',        # success green
             Order.Status.CANCELLED_BY_CUSTOMER: '#dc3545',  # danger red
             Order.Status.CANCELLED_BY_BUSINESS: '#dc3545',
             Order.Status.CANCELLED_BY_DRIVER: '#dc3545',
@@ -234,61 +232,65 @@ class OrderAdmin(admin.ModelAdmin):
         return format_html(
             '<div class="financial-summary">'
             '<strong>Financial Breakdown:</strong><br>'
-            'Items Subtotal: ₦{:.2f}<br>'
-            'Delivery Fee: ₦{:.2f}<br>'
-            'Service Fee: ₦{:.2f}<br>'
-            'PSP Fee: ₦{:.2f}<br>'
-            'Discount: -₦{:.2f}<br>'
+            'Items Subtotal: ₦{}<br>'
+            'Delivery Fee: ₦{}<br>'
+            'Service Fee: ₦{}<br>'
+            'PSP Fee: ₦{}<br>'
+            'Discount: -₦{}<br>'
             '<hr style="margin: 8px 0;">'
-            '<strong>Total: ₦{:.2f}</strong><br>'
+            '<strong>Total: ₦{}</strong><br>'
             '<br>'
-            'Digital Payment: ₦{:.2f}<br>'
-            'Cash Payment: ₦{:.2f}<br>'
+            'Digital Payment: ₦{}<br>'
+            'Cash Payment: ₦{}<br>'
             'Driver COD: {}'
             '</div>',
-            items_total,
-            obj.delivery_fee,
-            obj.service_fee,
-            obj.psp_fee,
-            obj.discount_amount,
-            obj.total_amount,
-            obj.digital_payment_amount,
-            obj.cash_payment_amount,
+            f"{items_total:.2f}",
+            f"{obj.delivery_fee:.2f}",
+            f"{obj.service_fee:.2f}",
+            f"{obj.psp_fee:.2f}",
+            f"{obj.discount_amount:.2f}",
+            f"{obj.total_amount:.2f}",
+            f"{obj.digital_payment_amount:.2f}",
+            f"{obj.cash_payment_amount:.2f}",
             'Yes' if obj.driver_cash_on_delivery else 'No'
         )
     financial_breakdown.short_description = 'Financial Summary'
     
     def mark_as_delivered(self, request, queryset):
         """Bulk action to mark orders as delivered"""
-        updated = queryset.filter(status=Order.Status.ON_THE_WAY).update(
-            status=Order.Status.DELIVERED,
-            delivered_at=timezone.now()
-        )
-        self.message_user(request, f"{updated} orders marked as delivered.")
+        count = 0
+        from .services import handle_order_status_change
+        for order in queryset.filter(status=Order.Status.ON_THE_WAY):
+            handle_order_status_change(order.id, Order.Status.DELIVERED)
+            count += 1
+        self.message_user(request, f"{count} orders marked as delivered.")
     mark_as_delivered.short_description = "Mark selected orders as delivered"
     
     def mark_as_cancelled(self, request, queryset):
         """Bulk action to cancel orders"""
-        updated = queryset.exclude(status__in=[
+        count = 0
+        from .services import handle_order_status_change
+        target_orders = queryset.exclude(status__in=[
             Order.Status.DELIVERED, 
             Order.Status.CANCELLED_BY_CUSTOMER,
             Order.Status.CANCELLED_BY_BUSINESS,
             Order.Status.CANCELLED_BY_DRIVER,
             Order.Status.CANCELLED_BY_SYSTEM
-        ]).update(
-            status=Order.Status.CANCELLED_BY_SYSTEM,
-            cancelled_at=timezone.now()
-        )
-        self.message_user(request, f"{updated} orders cancelled.")
+        ])
+        for order in target_orders:
+            handle_order_status_change(order.id, Order.Status.CANCELLED_BY_SYSTEM)
+            count += 1
+        self.message_user(request, f"{count} orders cancelled.")
     mark_as_cancelled.short_description = "Cancel selected orders"
     
     def send_to_preparing(self, request, queryset):
-        """Bulk action to move accepted orders to preparing"""
-        updated = queryset.filter(status=Order.Status.ACCEPTED).update(
-            status=Order.Status.PREPARING,
-            preparing_at=timezone.now()
-        )
-        self.message_user(request, f"{updated} orders moved to preparing.")
+        """Bulk action to move paid orders to preparing"""
+        count = 0
+        from .services import handle_order_status_change
+        for order in queryset.filter(status=Order.Status.PAID):
+            handle_order_status_change(order.id, Order.Status.PREPARING)
+            count += 1
+        self.message_user(request, f"{count} orders moved to preparing.")
     send_to_preparing.short_description = "Move to preparing"
     
     def calculate_totals(self, request, queryset):
@@ -390,8 +392,8 @@ class DriverOrderAssignmentAdmin(admin.ModelAdmin):
             delta = timezone.now() - obj.assigned_at
             seconds = delta.total_seconds()
             if seconds < 60:
-                return format_html('<span style="color: orange;">{:.0f}s pending</span>', seconds)
+                return format_html('<span style="color: orange;">{}s pending</span>', int(seconds))
             else:
-                return format_html('<span style="color: red;">{:.0f}m pending</span>', seconds/60)
+                return format_html('<span style="color: red;">{}m pending</span>', int(seconds/60))
         return "N/A"
     response_time.short_description = 'Response Time'

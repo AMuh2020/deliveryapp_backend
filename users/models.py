@@ -4,6 +4,12 @@ from businesses.models import Business
 from django.contrib.gis.db import models as gis_models
 import uuid6
 
+class UserType(models.TextChoices):
+    CUSTOMER = 'customer', 'Customer'
+    DRIVER = 'driver', 'Driver'
+    BUSINESS_STAFF = 'business_staff', 'Business Staff'
+    ADMIN = 'admin', 'Admin'
+
 class CustomUserManager(BaseUserManager):
     def _create_user(self, identifier, password, user_type, **extra_fields):
         """
@@ -15,7 +21,7 @@ class CustomUserManager(BaseUserManager):
             raise ValueError('The user_type must be set')
 
         # Determine if identifier is phone_number or email based on user_type
-        if user_type in ['customer', 'driver']:
+        if user_type in [UserType.CUSTOMER, UserType.DRIVER]:
             print(f"Creating user of type {user_type} with identifier: {identifier}")
             if not identifier:
                 raise ValueError('Users of type customer or driver must have a phone_number')
@@ -23,7 +29,7 @@ class CustomUserManager(BaseUserManager):
             gen_username = 'user_' + identifier
             # Normalize the phone number if needed (e.g., remove spaces, add country code prefix)
             user = self.model(username=gen_username, phone_number=identifier, user_type=user_type, **extra_fields)
-        elif user_type == 'business_staff':
+        elif user_type == UserType.BUSINESS_STAFF:
             if not identifier:
                 raise ValueError('Users of type business_staff must have an email')
             identifier = self.normalize_email(identifier) # Normalize email for consistency
@@ -38,7 +44,7 @@ class CustomUserManager(BaseUserManager):
         user.save(using=self._db)
         return user
     
-    def create_user(self, identifier, password=None, user_type='customer', **extra_fields):
+    def create_user(self, identifier, password=None, user_type=UserType.CUSTOMER, **extra_fields):
         """
         Creates and saves a regular User with the given identifier (phone_number or email)
         and password.
@@ -46,7 +52,7 @@ class CustomUserManager(BaseUserManager):
         print(f"Creating user with identifier: {identifier}, user_type: {user_type}, extra_fields: {extra_fields}")
         if not user_type:
             raise ValueError('User type must be provided (customer, driver, or restaurant_staff).')
-        if user_type == 'admin':
+        if user_type == UserType.ADMIN:
             raise ValueError('Use create_superuser method for admin users.')
 
         extra_fields.setdefault('is_staff', False)
@@ -55,7 +61,7 @@ class CustomUserManager(BaseUserManager):
         return self._create_user(identifier, password, user_type, **extra_fields)
     
     # default create_superuser method from BaseUserManager
-    def create_superuser(self, username, password=None, user_type='admin', **extra_fields):
+    def create_superuser(self, username, password=None, user_type=UserType.ADMIN, **extra_fields):
         """
         Creates and saves a superuser with the given username, password, and user_type.
         """
@@ -73,18 +79,6 @@ class CustomUserManager(BaseUserManager):
         return self._create_user(username, password, user_type, **extra_fields)
 
 class CustomUser(AbstractUser):
-    # USER_TYPE_CHOICES = (
-    #     ('customer', 'Customer'),
-    #     ('driver', 'Driver'),
-    #     ('business_staff', 'Business Staff'),
-    #     ('admin', 'Admin'),
-    # )
-    class UserType(models.TextChoices):
-        CUSTOMER = 'customer', 'Customer'
-        DRIVER = 'driver', 'Driver'
-        BUSINESS_STAFF = 'business_staff', 'Business Staff'
-        ADMIN = 'admin', 'Admin'
-
     id = models.UUIDField(primary_key=True, default=uuid6.uuid7, editable=False)
     user_type = models.CharField(max_length=20, choices=UserType.choices, default=UserType.CUSTOMER)
     phone_number = models.CharField(max_length=15, unique=True, null=True, blank=True)
@@ -98,7 +92,7 @@ class CustomUser(AbstractUser):
     is_test_user = models.BooleanField(default=False)  # To identify test users
 
     def __str__(self):
-        if self.user_type == 'business_staff' and self.email:
+        if self.user_type == UserType.BUSINESS_STAFF and self.email:
             return f"{self.email} ({self.user_type})"
         elif self.phone_number:
             return f"{self.phone_number} ({self.user_type})"
@@ -210,7 +204,7 @@ class DriverRegistrationRequest(models.Model):
 
 class LoginErrorLog(models.Model):
     identifier = models.CharField(max_length=255)  # phone number or email used for login
-    user_type = models.CharField(max_length=20, choices=CustomUser.USER_TYPE_CHOICES)
+    user_type = models.CharField(max_length=20, choices=UserType.choices)
     error_message = models.TextField()
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(null=True, blank=True)

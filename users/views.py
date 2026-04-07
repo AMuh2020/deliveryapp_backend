@@ -12,7 +12,7 @@ from .serializers import (
 from .models import LoginErrorLog
 from locations.models import Address
 from locations.serializers import AddressSerializer
-from .models import BusinessStaffProfile, CustomerProfile, OTP
+from .models import BusinessStaffProfile, CustomerProfile, OTP, UserType
 from rest_framework.decorators import action
 from .helpers import generate_otp_code
 from .services import send_otp_code
@@ -88,9 +88,9 @@ class SignInView(generics.GenericAPIView):
                     print(f"[AUTH ERROR] SignInView - Authentication failed for identifier: {identifier}, user_type: {user_type}")
                     # Try to find if the user exists but password is wrong
                     try:
-                        if user_type in ['CUSTOMER', 'DRIVER']:
+                        if user_type in [UserType.CUSTOMER, UserType.DRIVER]:
                             user_exists = self.User.objects.filter(phone_number=identifier, user_type=user_type).exists()
-                        elif user_type == 'BUSINESS_STAFF':
+                        elif user_type == UserType.BUSINESS_STAFF:
                             user_exists = self.User.objects.filter(email=identifier, user_type=user_type).exists()
                         else:
                             user_exists = False
@@ -154,7 +154,7 @@ class SignInView(generics.GenericAPIView):
                 print(f"[AUTH ERROR] SignInView - Error creating auth token: {str(e)}")
                 return Response({'message': f'Error creating authentication token: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             try:
-                if user.user_type == 'CUSTOMER':
+                if user.user_type == UserType.CUSTOMER:
                     print(f"[AUTH DEBUG] SignInView - Processing customer profile for user: {user.username}")
                     try:
                         customer_profile = CustomerProfile.objects.get(user=user)
@@ -176,7 +176,7 @@ class SignInView(generics.GenericAPIView):
                     #     print(f"[AUTH ERROR] SignInView - Error retrieving customer addresses: {str(e)}")
                     #     data['addresses'] = []
                         
-                elif user.user_type == 'BUSINESS_STAFF':
+                elif user.user_type == UserType.BUSINESS_STAFF:
                     print(f"[AUTH DEBUG] SignInView - Processing business staff profile for user: {user.username}")
                     try:
                         # get business profile data
@@ -281,7 +281,7 @@ class CustomerProfileView(generics.GenericAPIView):
             return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
 
         # Get the customer profile if user is a customer
-        if user.user_type == 'CUSTOMER':
+        if user.user_type == UserType.CUSTOMER:
             try:
                 customer_profile = CustomerProfile.objects.get(user=user)
             except CustomerProfile.DoesNotExist:
@@ -315,7 +315,7 @@ class CustomerProfileView(generics.GenericAPIView):
         if not user.is_authenticated:
             return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
         
-        if user.user_type != 'CUSTOMER':
+        if user.user_type != UserType.CUSTOMER:
             return Response({'message': 'Only customers can use this endpoint'}, status=status.HTTP_403_FORBIDDEN)
         
         # Validate customer profile exists
@@ -368,7 +368,7 @@ class CustomerAddressView(generics.GenericAPIView):
         if not user.is_authenticated:
             return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
         
-        if user.user_type != 'CUSTOMER':
+        if user.user_type != UserType.CUSTOMER:
             return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
         
         # Get all addresses for the customer
@@ -390,7 +390,7 @@ class CustomerAddressView(generics.GenericAPIView):
         if not user.is_authenticated:
             return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
         
-        if user.user_type != 'CUSTOMER':
+        if user.user_type != UserType.CUSTOMER:
             return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
         
         # Create a new address for the authenticated user
@@ -421,7 +421,7 @@ class CustomerAddressView(generics.GenericAPIView):
         if not user.is_authenticated:
             return Response({'detail': 'User not authenticated'}, status=status.HTTP_401_UNAUTHORIZED)
         
-        if user.user_type != 'CUSTOMER':
+        if user.user_type != UserType.CUSTOMER:
             return Response({'message': 'Only customers can access this endpoint'}, status=status.HTTP_403_FORBIDDEN)
         
         # Get the address ID from request data

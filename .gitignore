@@ -57,3 +57,5 @@ keys/
 staticfiles/
 
 mediafiles/
+
+.env

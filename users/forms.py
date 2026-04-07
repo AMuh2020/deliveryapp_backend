@@ -1,7 +1,7 @@
 # apps/users/forms.py
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
-from .models import CustomUser
+from .models import CustomUser, UserType
 
 class CustomUserCreationForm(UserCreationForm):
     """
@@ -11,7 +11,7 @@ class CustomUserCreationForm(UserCreationForm):
     """
     # These fields are required for the admin user creation interface
     # Make sure they align with what your CustomUserManager's create_user expects.
-    user_type = forms.ChoiceField(choices=CustomUser.USER_TYPE_CHOICES)
+    user_type = forms.ChoiceField(choices=UserType.choices)
     phone_number = forms.CharField(max_length=15, required=False) # Optional for some types
     fcm_token = forms.CharField(max_length=255, required=False)
 
@@ -34,7 +34,7 @@ class CustomUserChangeForm(UserChangeForm):
     """
     # user_type and phone_number might need to be explicitly defined here
     # if you want them to show up correctly and be editable for existing users.
-    user_type = forms.ChoiceField(choices=CustomUser.USER_TYPE_CHOICES)
+    user_type = forms.ChoiceField(choices=UserType.choices)
     phone_number = forms.CharField(max_length=15, required=False)
     fcm_token = forms.CharField(max_length=255, required=False)
 

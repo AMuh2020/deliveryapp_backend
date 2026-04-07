@@ -34,8 +34,9 @@ def get_order_tracking_data_service(order_id):
             "status": order.status,
             "driverId": str(driver.user.id) if driver else None,
             "currentLocation": None,
-            "estimatedArrivalTime": None
+            "eta": None
         }
+
 
         if driver and driver.current_location:
             data["currentLocation"] = {
@@ -71,13 +72,13 @@ def get_driver_state_service(user):
             # Find current active order
             current_order = Order.objects.filter(
                 driver=driver,
-                status__in=[Order.Status.ASSIGNED, Order.Status.PREPARING, Order.Status.READY, Order.Status.ON_THE_WAY]
+                status__in=[Order.Status.PAID, Order.Status.PREPARING, Order.Status.READY, Order.Status.ON_THE_WAY]
             ).first()
             
             if current_order:
                 # Map order status to phase
                 status_map = {
-                    Order.Status.ASSIGNED: DriverProfile.AssignmentPhase.ASSIGNED,
+                    Order.Status.PAID: DriverProfile.AssignmentPhase.ASSIGNED,
                     Order.Status.PREPARING: DriverProfile.AssignmentPhase.EN_ROUTE_PICKUP,
                     Order.Status.READY: DriverProfile.AssignmentPhase.READY_FOR_PICKUP,
                     Order.Status.ON_THE_WAY: DriverProfile.AssignmentPhase.EN_ROUTE_DELIVERY
@@ -89,6 +90,16 @@ def get_driver_state_service(user):
                     'phase': phase,
                     'driverId': str(driver.user.id),
                     'orderId': str(current_order.id),
+                }
+            else:
+                # if no current order is found, update the driver status to available
+                driver.driver_status = DriverProfile.DriverStatus.AVAILABLE
+                driver.is_available = True
+                driver.last_active = timezone.now()
+                driver.save(update_fields=['driver_status', 'is_available', 'last_active'])
+                return {
+                    'status': DriverProfile.DriverStatus.AVAILABLE,
+                    'driverId': str(driver.user.id)
                 }
         
         return {
@@ -190,6 +201,7 @@ def get_order_details_service(order_id):
             'businessDetails': {
                 'name': order.business.name,
                 'phone': order.business.phone_number,
+                'type': order.business.business_type,
                 'address': AddressSerializer(order.business.address).data,
             },
         }

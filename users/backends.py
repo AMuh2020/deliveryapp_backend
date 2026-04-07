@@ -1,5 +1,6 @@
 from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth import get_user_model
+from .models import UserType
 from django.db.models import Q
 
 
@@ -27,7 +28,7 @@ class PhoneNumberOrEmailBackend(BaseBackend):
         
         try:
             # if user is a customer or driver, we can authenticate using phone number
-            if user_type in ['customer', 'driver']:
+            if user_type in [UserType.CUSTOMER, UserType.DRIVER]:
                 print(f"[AUTH BACKEND] Authenticating {user_type} with phone number: {identifier}")
                 try:
                     user = User.objects.get(phone_number=identifier, user_type=user_type)
@@ -36,8 +37,8 @@ class PhoneNumberOrEmailBackend(BaseBackend):
                     print(f"[AUTH BACKEND ERROR] No {user_type} found with phone number: {identifier}")
                     return None
                 
-            # if user is a restaurant, we can authenticate using email
-            elif user_type == 'restaurant_staff':
+            # if user is a business staff, we can authenticate using email
+            elif user_type == UserType.BUSINESS_STAFF:
                 print(f"[AUTH BACKEND] Authenticating restaurant staff with email: {identifier}")
                 try:
                     user = User.objects.get(email=identifier, user_type=user_type)

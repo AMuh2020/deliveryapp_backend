@@ -69,6 +69,7 @@ class DriverConsumer(BaseAsyncConsumer):
         
         if state['status'] == DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT:
             order_details = await get_order_details_service(state['orderId'])
+            print("WEBSOCKET DEBUG: Restoring driver status to ON_ORDER_ASSIGNMENT")
             await self.send_json("DRIVER_STATUS_RESTORE", {
                 "status": state['status'],
                 "phase": state.get('phase', DriverProfile.AssignmentPhase.ASSIGNED),
@@ -97,18 +98,36 @@ class DriverConsumer(BaseAsyncConsumer):
                 print(f"WEBSOCKET DEBUG: Location updated for driver {self.user.username}")
 
     async def _handle_order_acceptance(self, payload, request_id):
+        from orders.models import DriverOrderAssignment
         order_id = payload.get('orderId')
         if not order_id:
             await self.send_ack_error(request_id, "Missing orderId")
             return
 
-        success = await sync_to_async(handle_order_status_change)(order_id, Order.Status.ASSIGNED)
-        if success:
+        # Update assignment status
+        try:
+            assignment = await sync_to_async(DriverOrderAssignment.objects.get)(
+                order_id=order_id, 
+                driver=self.driver_profile, 
+                status=DriverOrderAssignment.DriverOrderStatus.PENDING
+            )
+            assignment.status = DriverOrderAssignment.DriverOrderStatus.ACCEPTED
+            assignment.decision_at = timezone.now()
+            await sync_to_async(assignment.save)()
+            
+            # Broadcast the update (this triggers the notification to customer/business via service)
+            # The signal on DriverOrderAssignment already updated the order.is_assigned and order.driver
+            order = await sync_to_async(Order.objects.get)(id=order_id)
+            await sync_to_async(handle_order_status_change)(order.id, order.status)
+
             await self.send_ack_success(request_id, "Order accepted")
             order_details = await get_order_details_service(order_id)
             await self.send_json("ORDER_ACCEPTED_DETAILS", order_details)
             await self.send_status_update(DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT, phase=DriverProfile.AssignmentPhase.ASSIGNED)
-        else:
+        except DriverOrderAssignment.DoesNotExist:
+            await self.send_ack_error(request_id, "No pending assignment found for this order")
+        except Exception as e:
+            print(f"WEBSOCKET ERROR: Failed to accept order: {e}")
             await self.send_ack_error(request_id, "Failed to accept order")
 
     async def _handle_order_rejection(self, payload, request_id):

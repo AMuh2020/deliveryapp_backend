@@ -1,11 +1,11 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import CustomerProfile, BusinessStaffProfile, OTP
+from .models import CustomerProfile, BusinessStaffProfile, OTP, UserType
 
 class SignInSerializer(serializers.Serializer):
     identifier = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, required=False)
-    user_type = serializers.ChoiceField(choices=['customer', 'driver', 'business_staff'], required=False)
+    user_type = serializers.ChoiceField(choices=UserType.choices, required=False)
     fcm_token = serializers.CharField(required=False, allow_blank=True)
     token = serializers.CharField(required=False, allow_blank=True)
 
@@ -28,7 +28,7 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
         fields = ['phone_number', 'password', 'user_type', 'first_name', 'last_name', 'fcm_token']
         extra_kwargs = {
             'password': {'write_only': True},
-            'user_type': {'default': 'customer'}
+            'user_type': {'default': UserType.CUSTOMER}
         }
     
     def create(self, validated_data):
@@ -36,7 +36,7 @@ class CustomerSignUpSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(
             identifier=validated_data['phone_number'],
             password=validated_data['password'],
-            user_type=validated_data.get('user_type', 'customer'),
+            user_type=validated_data.get('user_type', UserType.CUSTOMER),
             first_name=validated_data.get('first_name', ''),
             last_name=validated_data.get('last_name', ''),
             fcm_token=validated_data.get('fcm_token', ''),

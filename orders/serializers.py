@@ -200,7 +200,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             # Create Order
             order = Order.objects.create(
                 customer=customer,
-                status=Order.Status.PENDING,
+                status=Order.Status.ORDER_CREATED,
                 **validated_data
             )
 

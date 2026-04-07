@@ -125,63 +125,60 @@ def handle_order_status_change(order_id, new_status):
             order = Order.objects.select_for_update().get(pk=order_id)
             old_status = order.status
             
-            if old_status == new_status:
-                return order
-
-            order.status = new_status
-            
-            # Timestamp setting and logic transitions
-            if new_status == Order.Status.PENDING:
-                business_order_acceptance_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_BUSINESS_ACCEPT_TIMEOUT)).enqueue(str(order.pk))
-            elif new_status == Order.Status.PENDING_PAYMENT:
-                order.accepted_at = timezone.now()
-            elif new_status == Order.Status.PAID:
-                order.paid_at = timezone.now()
-                order.save() # Save status before calling assignment service which fetches from DB
-                if not (order.business and order.business.own_riders):
-                    looking_for_driver_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)).enqueue(str(order.pk))
-                    assign_order_to_driver_service(order.pk)
-            elif new_status == Order.Status.PREPARING:
-                order.preparing_at = timezone.now()
-                # If we don't have a driver yet and it's own_riders=False, maybe remind system?
-                # Usually handled by the PAID trigger.
-            elif new_status == Order.Status.READY:
-                order.ready_at = timezone.now()
-                # WS notification to driver
-                if order.driver:
-                    channel_layer = get_channel_layer()
-                    async_to_sync(channel_layer.group_send)(
-                        f"driver_{order.driver.user.id}",
-                        {
-                            "type": "order_ready_for_pickup",
-                            "messageType": "ORDER_READY_FOR_PICKUP",
-                            "payload": {
-                                "orderId": str(order.pk),
-                                "businessName": order.business.name if order.business else 'N/A',
-                                "pickupAddress": order.business.address.street_address if order.business and order.business.address else 'N/A',
-                                "deliveryAddress": order.delivery_address.street_address if order.delivery_address else 'N/A',
-                                "deliveryFee": str(order.delivery_fee),
-                                "customerName": order.customer.user.get_full_name() or order.customer.user.username,
+            if old_status != new_status:
+                order.status = new_status
+                
+                # Timestamp setting and logic transitions
+                if new_status == Order.Status.PENDING:
+                    business_order_acceptance_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_BUSINESS_ACCEPT_TIMEOUT)).enqueue(str(order.pk))
+                elif new_status == Order.Status.PENDING_PAYMENT:
+                    order.accepted_at = timezone.now()
+                elif new_status == Order.Status.PAID:
+                    order.paid_at = timezone.now()
+                    order.save() # Save status before calling assignment service which fetches from DB
+                    if not (order.business and order.business.own_riders):
+                        looking_for_driver_timer.using(run_after=timezone.now() + timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT)).enqueue(str(order.pk))
+                        assign_order_to_driver_service(order.pk)
+                elif new_status == Order.Status.PREPARING:
+                    order.preparing_at = timezone.now()
+                elif new_status == Order.Status.READY:
+                    order.ready_at = timezone.now()
+                    # WS notification to driver
+                    if order.driver:
+                        channel_layer = get_channel_layer()
+                        async_to_sync(channel_layer.group_send)(
+                            f"driver_{order.driver.user.id}",
+                            {
+                                "type": "order_ready_for_pickup",
+                                "messageType": "ORDER_READY_FOR_PICKUP",
+                                "payload": {
+                                    "orderId": str(order.pk),
+                                    "businessName": order.business.name if order.business else 'N/A',
+                                    "pickupAddress": order.business.address.street_address if order.business and order.business.address else 'N/A',
+                                    "deliveryAddress": order.delivery_address.street_address if order.delivery_address else 'N/A',
+                                    "deliveryFee": str(order.delivery_fee),
+                                    "customerName": order.customer.user.get_full_name() or order.customer.user.username,
+                                }
                             }
-                        }
-                    )
-            elif new_status == Order.Status.ON_THE_WAY:
-                order.picked_up_at = timezone.now()
-            elif new_status == Order.Status.DELIVERED:
-                order.delivered_at = timezone.now()
-                # Payment logic
-                if order.driver:
-                    if order.driver_cash_on_delivery:
-                        pay_driver(order, order.driver, order.delivery_fee)
-                if order.business:
-                    pay_business(order, order.business, order.subtotal_amount)
-            elif new_status in [Order.Status.CANCELLED_BY_CUSTOMER,
-                               Order.Status.CANCELLED_BY_BUSINESS,
-                               Order.Status.CANCELLED_BY_DRIVER,
-                               Order.Status.CANCELLED_BY_SYSTEM]:
-                order.cancelled_at = timezone.now()
+                        )
+                elif new_status == Order.Status.ON_THE_WAY:
+                    order.picked_up_at = timezone.now()
+                elif new_status == Order.Status.DELIVERED:
+                    order.delivered_at = timezone.now()
+                    # Payment logic
+                    if order.driver:
+                        if order.driver_cash_on_delivery:
+                            pay_driver(order, order.driver, order.delivery_fee)
+                    if order.business:
+                        pay_business(order, order.business, order.subtotal_amount)
+                elif new_status in [Order.Status.CANCELLED_BY_CUSTOMER,
+                                Order.Status.CANCELLED_BY_BUSINESS,
+                                Order.Status.CANCELLED_BY_DRIVER,
+                                Order.Status.CANCELLED_BY_SYSTEM]:
+                    order.cancelled_at = timezone.now()
 
-            order.save()
+                order.save()
+
 
             # --- Notifications ---
             # Prepare standardized payload
@@ -205,7 +202,7 @@ def handle_order_status_change(order_id, new_status):
                 )
             
             # To Business Staff
-            if order.business:
+            if order.business and new_status != Order.Status.ORDER_CREATED:
                 async_to_sync(channel_layer.group_send)(
                     f"business_{order.business.id}",
                     {"type": "order_update", "payload": ws_payload}
@@ -243,7 +240,7 @@ def handle_order_status_change(order_id, new_status):
                 )
 
             # Notify Business Staff
-            if order.business:
+            if order.business and new_status != Order.Status.ORDER_CREATED:
                 staff_tokens = BusinessStaffProfile.objects.filter(business=order.business).values_list('user__fcm_token', flat=True)
                 valid_tokens = [t for t in staff_tokens if t]
                 if valid_tokens:
