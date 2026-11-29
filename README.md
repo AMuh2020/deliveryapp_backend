@@ -18,7 +18,9 @@
 
 Gbewa started in **May 2024** as a pure software engineering learning project. Outside of basic REST APIs, almost everything here—GeoDjango/PostGIS spatial queries, real-time WebSockets with Django Channels, background task queues, Paystack split/payout flows, phone OTPs via KudiSMS, Dockerized Alpine builds, and multi-client state orchestration—was completely new.
 
-In **early 2025**, realizing that Ilorin still had no real food delivery platform, I spent **10 hours a day** through summer 2025 (300+ hours total, documented near-daily for ~100 days on Instagram) turning the prototype into a launchable system. Ultimately, launching a local marketplace proved to be far more about rider operations and restaurant training than code—and even Nigeria's largest delivery provider's late-2025 entry into Ilorin was short-lived. As another project took off, Gbewa was wound down and open-sourced.
+In **early 2025**, realizing that Ilorin still had no real food delivery platform, I spent **10 hours a day** through summer 2025 (300+ hours total, documented near-daily for ~100 days on [Instagram @amalworks_24](https://www.instagram.com/amalworks_24/), plus a [status walkthrough video](https://youtu.be/ncC6IVU64_w?si=Qakn-0Xl3Q_lhY2o)) turning the prototype into a launchable system—including publishing the customer app to the **Apple App Store** and **Google Play beta**. Ultimately, launching a local marketplace proved to be far more about rider operations and restaurant training than code, and even Chowdeck's late-2025 entry into Ilorin was short-lived ([YouTube video](https://www.youtube.com/watch?v=A7OFNgGTpsY)). As another project took off, Gbewa was wound down and open-sourced.
+
+> **Honest testing note:** I wrote little to no automated tests for this backend. Instead, I manually ran the full end-to-end order loop **400+ times** across multiple driver apps, the customer app, and the restaurant dashboard. It was a blast watching every transition, timeout, and live GPS update click into place—and if I ever built a v2, automated state-machine transition tests would be commit #1.
 
 ---
 
@@ -76,14 +78,16 @@ In the 2024–2025 codebase, almost every side effect of an order status change�
 ### 3. Background Timers: Blocking `time.sleep` in Celery → Scheduled Tasks
 In the initial Celery implementation (`560516b`), timeout tasks literally ran `time.sleep(300)` inside a Celery worker (`-c 4` concurrency), tying up worker slots for 5 minutes per pending order! Later iterations replaced this with **Django 6 `django.tasks` + `rq-scheduler`** using `.using(run_after=timezone.now() + timedelta(seconds=...)).enqueue(...)` so timers don't hold worker processes hostage.
 
-### 4. WebSockets (Django Channels + Redis) & FCM Fallback
+### 4. WebSockets (Django Channels + Redis), Dispatch Cascading, & Route Tracking
 Push notifications alone couldn't support 15-second driver offer countdowns or live GPS pin updates. The `realtime/` app implements dedicated `AsyncWebsocketConsumer` subclasses (`customer.py`, `driver.py`, `business.py`) backed by Redis Channel Layers with scoped groups:
 - `customer_<user_id>` — order status updates & driver acceptance events
 - `driver_<user_id>` — dispatch offers (`ORDER_ASSIGNMENT_REQUEST`), pickup alerts, and incoming GPS coordinates
 - `business_<business_id>` — `NEW_ORDER_ALERT` and live order state changes
-- `order_<order_id>` — order-scoped live tracking broadcasts
+- `order_<order_id>` — order-scoped live tracking broadcasts (also recording coordinates so completed trips could be **mapped and visualized post-journey**)
 
 FCM (`orders/messages.py`) remains wired as a background fallback when a mobile client is suspended or disconnected.
+
+**Multi-driver cascading & industry dispatch comparison:** One of the biggest highlights of building Gbewa was running multiple driver apps simultaneously and watching an order automatically cascade to the next rider when one rejected it or their 15-second offer timer expired. I dove into how **Uber** ranks and selects couriers, with plans to evolve Gbewa's sequential dispatch into a scored heuristic (proximity/distance, completed-order count, fairness). In large-scale industry platforms (Uber Eats, DoorDash), this goes even further—replacing single-order sequential offers with batched global matching (min-cost max-flow / Hungarian algorithms over **H3** spatial grids), ML ETA prediction, durable workflow engines (Temporal/Cadence) for timeouts, and Kafka-backed telemetry pipelines instead of a single GCP `e2-micro` VM.
 
 ### 5. Domain Evolution (Restaurant-Only → Multi-Vertical Experiment)
 Through late 2025, the backend was strictly restaurant-focused (`restaurants` app, menu categories, options/choices, `own_riders`, and restaurant staff management). In the final refactor pass, the schema was generalized into `businesses` + `catalog` to support Food, Retail, and Pharmacy verticals. *(Note: `delivery_app_website` still targets the original restaurant endpoints.)*
