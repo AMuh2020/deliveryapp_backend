@@ -14,6 +14,7 @@ from orders.models import Order
 from orders.services import handle_order_status_change
 from asgiref.sync import sync_to_async
 from django.utils import timezone
+from orders.models import DriverOrderAssignment
 
 class DriverConsumer(BaseAsyncConsumer):
     """
@@ -132,10 +133,30 @@ class DriverConsumer(BaseAsyncConsumer):
 
     async def _handle_order_rejection(self, payload, request_id):
         order_id = payload.get('orderId')
-        success = await sync_to_async(handle_order_status_change)(order_id, Order.Status.CANCELLED_BY_DRIVER)
-        if success:
-            await self.send_ack_success(request_id, "Order rejected")
-        else:
+        # set the driver order assignment to rejected
+        try:
+            assignment = await sync_to_async(DriverOrderAssignment.objects.get)(
+                order_id=order_id, 
+                driver=self.driver_profile, 
+                status=DriverOrderAssignment.DriverOrderStatus.PENDING
+            )
+            assignment.status = DriverOrderAssignment.DriverOrderStatus.REJECTED
+            assignment.decision_at = timezone.now()
+            await sync_to_async(assignment.save)()
+            
+            # Broadcast the update (this triggers the notification to customer/business via service)
+            # The signal on DriverOrderAssignment already updated the order.is_assigned and order.driver
+            # order = await sync_to_async(Order.objects.get)(id=order_id)
+            # await sync_to_async(handle_order_status_change)(order.id, order.status)
+
+            # await self.send_ack_success(request_id, "Order rejected")
+            # order_details = await get_order_details_service(order_id)
+            # await self.send_json("ORDER_REJECTED_DETAILS", order_details)
+            # await self.send_status_update(DriverProfile.DriverStatus.ON_ORDER_ASSIGNMENT, phase=DriverProfile.AssignmentPhase.ASSIGNED)
+        except DriverOrderAssignment.DoesNotExist:
+            await self.send_ack_error(request_id, "No pending assignment found for this order")
+        except Exception as e:
+            print(f"WEBSOCKET ERROR: Failed to reject order: {e}")
             await self.send_ack_error(request_id, "Failed to reject order")
 
     async def _handle_order_pickup(self, payload, request_id):

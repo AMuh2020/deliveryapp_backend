@@ -8,18 +8,24 @@ ORDER_BUSINESS_ACCEPT_TIMEOUT = 300  # 5 minutes
 ORDER_DRIVER_ASSIGN_TIMEOUT = 15  # 15 seconds
 ORDER_LOOKING_FOR_DRIVER_TIMEOUT = 300  # 5 minutes
 
+# test numbers
+# ORDER_BUSINESS_ACCEPT_TIMEOUT = 10  # 10 seconds
+# ORDER_DRIVER_ASSIGN_TIMEOUT = 5  # 5 seconds
+# ORDER_LOOKING_FOR_DRIVER_TIMEOUT = 10  # 10 seconds
+
 # business order acceptance timer
 @task()
 def business_order_acceptance_timer(order_id, **kwargs):
     """
     Task to handle the business order acceptance timeout.
     """
-    from .services import handle_order_status_change
+    
     print(f'Checking business order acceptance for order {order_id}')
     
     try:
         order = Order.objects.get(pk=order_id)
         if order.status == Order.Status.PENDING:
+            from .services import handle_order_status_change
             handle_order_status_change(order_id, Order.Status.CANCELLED_BY_BUSINESS)
             order.cancelled_reason = "Business did not accept the order in time."
             order.save(update_fields=['cancelled_reason'])

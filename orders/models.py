@@ -8,16 +8,6 @@ from locations.models import Address
 from django.conf import settings
 from django.db.models.signals import pre_save
 from django.dispatch import receiver
-from .messages import send_push_message
-from channels.layers import get_channel_layer
-from asgiref.sync import async_to_sync
-from transactions.services import pay_business, pay_driver
-
-# Import Celery tasks (avoid circular import by importing at module level)
-def get_tasks():
-    from .tasks import restaurant_order_acceptance_timer, looking_for_driver_timer, driver_order_assignment_timer
-    return restaurant_order_acceptance_timer, looking_for_driver_timer, driver_order_assignment_timer
-
 
 class Order(models.Model):
     class Status(models.TextChoices):
@@ -174,7 +164,8 @@ def assign_order_to_driver(sender, instance, **kwargs):
                 
             elif instance.status == DriverOrderAssignment.DriverOrderStatus.REJECTED:
                 # if driver rejects check timer hasn't elapsed
-                if old_instance.order.accepted_at + timezone.timedelta(seconds=300) > timezone.now():
+                from .tasks import ORDER_LOOKING_FOR_DRIVER_TIMEOUT
+                if old_instance.order.paid_at + timezone.timedelta(seconds=ORDER_LOOKING_FOR_DRIVER_TIMEOUT) > timezone.now():
                     # if timer hasn't elapsed
                     print(f"DEBUG: Driver {instance.driver.user.username} rejected order {instance.order.id}. Reassigning...")
                     # find a new driver for the order
